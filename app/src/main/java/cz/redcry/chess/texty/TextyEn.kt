@@ -127,6 +127,7 @@ object TextyEn : Texty {
     override val eloZmereno = "measured"
     override val eloPrepocet = "estimated"
     override val eloUdajAutoru = "per Stockfish authors"
+    override val eloNemereno = "not measured"
 
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
 

@@ -324,6 +324,7 @@ internal fun vejdeSeVedle(sirkaPopisku: Int, mezera: Int, sirkaHodnoty: Int, sir
  * Zdroje cisel:
  *  - Light Red, RedMAX a Crafty: docs/MERENI-ELO.md, oddil Souhrn (E1/D,
  *    E1/C; Crafty je hruby prepocet E1 - 214, nemereny);
+ *  - LightRed 2026: zatim nemereny (krok L6), "—"; mereni v kroku L7;
  *  - Stockfish: app/src/main/cpp/stockfish/search.h r. 251, "Skill 0 .. 19
  *    now covers CCRL Blitz Elo from 1320 to 3190, approximately";
  *  - veta pod tabulkou o 200 slabsim Stockfishi: docs/MERENI-ELO.md, E1/C
@@ -332,6 +333,7 @@ internal fun vejdeSeVedle(sirkaPopisku: Int, mezera: Int, sirkaHodnoty: Int, sir
 private fun tabulkaElo(texty: Texty) = listOf(
     listOf(texty.eloMotor, texty.eloElo, texty.eloMereni),
     listOf("LightRed", "1569 ± 65", texty.eloZmereno),
+    listOf("LightRed 2026", "—", texty.eloNemereno),
     listOf("RedMax", "2415 ± 113", texty.eloZmereno),
     listOf("Crafty", "≈ 2600", texty.eloPrepocet),
     listOf("Stockfish", "1320–3190", texty.eloUdajAutoru),

@@ -1,13 +1,14 @@
 # RedCry
 
-Chess app for Android with four engines: LightRed, RedMax, Crafty 18.15
-and Stockfish 19. This repository contains the complete source code of
-each published version of the app, one commit per version (tag vX.Y).
+Chess app for Android with five engines: LightRed, LightRed 2026, RedMax,
+Crafty 18.15 and Stockfish 19. This repository contains the complete
+source code of each published version of the app, one commit per version
+(tag vX.Y).
 
 ## Licences
 
-- RedCry's own code, including the LightRed and RedMax engines:
-  GNU GPL v3, see LICENSE.
+- RedCry's own code, including the LightRed, LightRed 2026 and RedMax
+  engines: GNU GPL v3, see LICENSE.
 - Stockfish 19 (app/src/main/cpp/stockfish): GNU GPL v3, © the Stockfish
   developers, unchanged from tag sf_19.
 - Crafty 18.15 (app/src/main/cpp/crafty_*): © Robert M. Hyatt. Not

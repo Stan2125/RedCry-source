@@ -168,6 +168,8 @@ object TextyCz : Texty {
     override val eloPrepocet = "přepočet, neměřeno"
     /** Treti sloupec tabulky Elo u Stockfishe. */
     override val eloUdajAutoru = "údaj autorů Stockfishe"
+    /** Treti sloupec tabulky Elo u LightRedu 2026 (krok L6, mereni az v L7). */
+    override val eloNemereno = "neměřeno"
 
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
 

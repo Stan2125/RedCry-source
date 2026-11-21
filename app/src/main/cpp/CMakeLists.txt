@@ -4,7 +4,9 @@
 # lightred), RedMAX (redmax) a Crafty 18.15 (crafty), každý s vlastní
 # vrstvou UCI a mostem JNI. Stockfish 19 (Stockfish) je statická knihovna
 # (krok S1) s vrstvou UCI stockfish_uci.cpp (namespace sfredcry, krok S2)
-# a mostem JNI stockfish_jni_bridge.cpp (krok S3).
+# a mostem JNI stockfish_jni_bridge.cpp (krok S3). Pátý motor LightRed 2026
+# (namespace lightred2026, krok L6) stojí nad jádrem Light Redu
+# (light_red_core.cpp) s vlastním hodnocením, hledáním, vrstvou UCI a mostem.
 
 cmake_minimum_required(VERSION 3.22.1)
 project(redcry LANGUAGES CXX)
@@ -26,6 +28,12 @@ add_library(redcry SHARED
     crafty_search.cpp
     crafty_uci.cpp
     crafty_jni_bridge.cpp
+    # LightRed 2026 (namespace lightred2026): hodnocení, hledání, vrstva UCI
+    # a most. Jádro light_red_core.cpp je společné s Light Redem.
+    light_red_2026_eval.cpp
+    light_red_2026_search.cpp
+    light_red_2026_uci.cpp
+    light_red_2026_jni_bridge.cpp
     # Stockfish 19: vrstva UCI a most, motor je v knihovně stockfish níž.
     # Most includuje jen stockfish_uci.h, a ta nic ze Stockfishe, proto
     # nepotřebuje jeho definice (IS_64BIT, USE_NEON …).

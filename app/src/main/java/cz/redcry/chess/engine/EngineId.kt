@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
  * Seznam motoru pro rozbalovaci nabidku "Engine".
  *
  * Poradi je od nejslabsiho k nejsilnejsimu a je zamerne - je to zaroven
- * poradi, v jakem se do RedCry pridavaji.
+ * poradi, v jakem se do RedCry pridavaji. Vyjimka je LightRed 2026 (krok L6):
+ * pridany paty, ale v nabidce druhy, hned pod LightRedem - rozhodnuti
+ * uzivatele; jeho sila se zmeri az v L7 a pak se poradi muze zmenit.
  *
  * [dostupny] = false znamena, ze polozka se v nabidce ukaze, ale neda se
  * vybrat. Uzivatel tak vidi, co se chysta, a nedostane vyjimku.
@@ -18,7 +20,8 @@ import kotlinx.coroutines.CoroutineScope
  *
  * [vychoziHloubka] a [vychoziSekundy] naopak vymyslene JSOU - je to volba
  * RedCry, ne nic, co by motor hlasil. Od kroku 18 je hloubka u vsech na
- * stropu motoru (RedMAX 50, Light Red 12, Crafty 60, Stockfish 245)
+ * stropu motoru (RedMAX 50, Light Red 12, LightRed 2026 63, Crafty 60,
+ * Stockfish 245)
  * a hledani ve skutecnosti rozhoduje cas, pet sekund - na fialovem tlacitku bezi odpocet a tah jde kdykoli
  * zahrat driv.
  *
@@ -45,6 +48,21 @@ enum class EngineId(
         minHloubka = 1,
         maxHloubka = 12,
         vychoziHloubka = 12,
+        vychoziSekundy = 5,
+    ),
+
+    /**
+     * Meze z `light_red_2026_uci.cpp`: `option name Depth type spin default 6
+     * min 1 max 63` - strop je MAX_PULTAHU - 1 (light_red_2026_search.h).
+     * Druhy v nabidce podle rozhodnuti uzivatele (krok L6), sila se zmeri v L7.
+     */
+    LIGHT_RED_2026(
+        label = "LightRed 2026",
+        popis = "vlastni motor 2026 nad jadrem LightRedu",
+        dostupny = true,
+        minHloubka = 1,
+        maxHloubka = 63,
+        vychoziHloubka = 63,
         vychoziSekundy = 5,
     ),
 
@@ -148,6 +166,7 @@ object EngineFactory {
 
     fun create(id: EngineId, scope: CoroutineScope): ChessEngine = when (id) {
         EngineId.LIGHT_RED -> LightRedEngine(scope)
+        EngineId.LIGHT_RED_2026 -> LightRed2026Engine(scope)
         EngineId.RED_MAX -> RedMaxEngine(scope)
         EngineId.CRAFTY -> CraftyEngine(scope)
         EngineId.STOCKFISH -> StockfishEngine(scope)

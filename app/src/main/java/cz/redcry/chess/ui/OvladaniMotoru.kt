@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,10 +42,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.redcry.chess.engine.EngineFactory
@@ -65,6 +73,10 @@ import cz.redcry.chess.texty.LocalTexty
  *
  * Zamcena i odemcena varianta maji tutez vysku i sirku, takze prechod po
  * prvnim tahu nic neposune - meni se jen sipka.
+ *
+ * Krok L6/B: jmeno se pri nedostatku mista (vetsi pismo, dlouhe jmeno jako
+ * LightRed 2026) zmensi podle [pismoJmena], aby se vesla sipka a za
+ * popiskem zustala mezera aspon 8 dp. Pri pismu 1,0 se nic nemeni.
  */
 @Composable
 internal fun EngineBlok(
@@ -75,6 +87,33 @@ internal fun EngineBlok(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
+    // Krok L6/B: velikost pisma jmena z namerenych sirek ([pismoJmena]).
+    // Merici styly odpovidaji Textum nize (Text slouci fontSize
+    // a fontWeight s LocalTextStyle stejne jako merge).
+    val texty = LocalTexty.current
+    val mereni = rememberTextMeasurer()
+    val hustota = LocalDensity.current
+    val zakladniStyl = LocalTextStyle.current
+    val posunSkupiny = 16.dp * 7 / 24
+    val pismo = with(hustota) {
+        pismoJmena(
+            sirkaPopisku = mereni.measure(texty.engine, zakladniStyl.merge(TextStyle(fontSize = 13.sp))).size.width,
+            mezera = MEZERA_ZA_POPISKEM.roundToPx(),
+            sirkaZaJmenem = (4.dp + 16.dp).roundToPx(),
+            sirkaRadku = (n.px(Navrh.KRAJ_OVLADANI) - n.px(24) + posunSkupiny).roundToPx(),
+            sirkaJmena = { sp ->
+                mereni.measure(
+                    engineName,
+                    zakladniStyl.merge(TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Bold)),
+                    softWrap = false,
+                    maxLines = 1,
+                ).size.width
+            },
+        )
+    }
+    // Jen pri vypustce dostane jmeno pevnou sirku; jinak se Text nemeni.
+    val sirkaJmenaDp = if (pismo.vypustka) with(hustota) { pismo.nejvetsiSirka.toDp() } else null
+
     // engineLabel: x = 68, vyska radku jako Plna sila.
     Row(
         modifier = Modifier
@@ -84,7 +123,7 @@ internal fun EngineBlok(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(LocalTexty.current.engine, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(texty.engine, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         // Klikatelna je cela vyska radku, ne jen text.
         Box(
@@ -108,10 +147,12 @@ internal fun EngineBlok(
             ) {
                 Text(
                     text = engineName,
-                    fontSize = 13.sp,
+                    fontSize = pismo.velikostSp.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (sirkaJmenaDp != null) Modifier.width(sirkaJmenaDp) else Modifier,
                 )
                 Spacer(Modifier.width(4.dp))
                 if (selectable) {
@@ -149,6 +190,45 @@ internal fun EngineBlok(
             }
         }
     }
+}
+
+/** Nejmensi mezera mezi popiskem Motor/Engine a jmenem motoru (krok L6/B). */
+private val MEZERA_ZA_POPISKEM = 8.dp
+
+/** Vychozi a nejmensi velikost pisma jmena motoru a krok zmensovani, v sp. */
+internal const val PISMO_JMENA_VYCHOZI = 13f
+internal const val PISMO_JMENA_NEJMENSI = 10f
+internal const val PISMO_JMENA_KROK = 0.5f
+
+/**
+ * Velikost pisma jmena motoru v radku Motor. [nejvetsiSirka] je misto, ktere
+ * na jmeno zbyva (px); pri [vypustka] se jmeno do nej zkrati.
+ */
+internal data class PismoJmena(val velikostSp: Float, val vypustka: Boolean, val nejvetsiSirka: Int)
+
+/**
+ * Krok L6/B: jake pismo dostane jmeno motoru, aby se do radku vesel popisek,
+ * mezera [mezera], jmeno a za nim [sirkaZaJmenem] (4 dp mezera + sipka
+ * 16 dp)? Vse v pixelech, [sirkaRadku] uz obsahuje posun skupiny jmeno +
+ * sipka doprava. Zkousi se od 13 sp po 0,5 sp dolu do 10 sp; kdyz se
+ * nevejde ani 10 sp, zustane 10 sp s vypustkou. [sirkaJmena] vrati
+ * namerenou sirku jmena pro danou velikost v sp. Ciste kvuli JVM testu,
+ * vzor [vejdeSeVedle].
+ */
+internal fun pismoJmena(
+    sirkaPopisku: Int,
+    mezera: Int,
+    sirkaZaJmenem: Int,
+    sirkaRadku: Int,
+    sirkaJmena: (Float) -> Int,
+): PismoJmena {
+    val misto = sirkaRadku - sirkaPopisku - mezera - sirkaZaJmenem
+    var sp = PISMO_JMENA_VYCHOZI
+    while (sp >= PISMO_JMENA_NEJMENSI) {
+        if (sirkaJmena(sp) <= misto) return PismoJmena(sp, vypustka = false, nejvetsiSirka = misto)
+        sp -= PISMO_JMENA_KROK
+    }
+    return PismoJmena(PISMO_JMENA_NEJMENSI, vypustka = true, nejvetsiSirka = misto.coerceAtLeast(0))
 }
 
 /**
@@ -273,7 +353,7 @@ internal fun MezeSloupec(
         // depthLabel y = 1269 (9 pod hornim krajem bloku), stepper y = 1325.
         // Krok U15: blok zacina o JAZYK_NAVIC vys, sloupec zustava na miste.
         Spacer(Modifier.height(n.px(9 + Navrh.JAZYK_NAVIC)))
-        MezPopisek(n, LocalTexty.current.maxHloubka)
+        MezPopisek(n, LocalTexty.current.maxHloubka, mistoNad = n.px(9 + Navrh.JAZYK_NAVIC))
         Spacer(Modifier.height(n.px(16)))
         MezStepper(
             n = n,
@@ -284,7 +364,7 @@ internal fun MezeSloupec(
         )
         // secondsLabel y = 1427, stepper y = 1478.
         Spacer(Modifier.height(n.px(34)))
-        MezPopisek(n, LocalTexty.current.maxSekund)
+        MezPopisek(n, LocalTexty.current.maxSekund, mistoNad = n.px(34))
         Spacer(Modifier.height(n.px(11)))
         MezStepper(
             n = n,
@@ -298,17 +378,47 @@ internal fun MezeSloupec(
     }
 }
 
+/**
+ * Nadpis meze nad stepperem v miste vysokem 40 px navrhu.
+ *
+ * Krok U18/A: radek textu (lineHeight 21 sp z bodyLarge) je i pri pismu 1,0
+ * vyssi nez misto a Text ho orizne dole - pri 1,0 to neni videt, pri 1,3
+ * ano. Misto zustava 40 px (nic pod nim se nepohne). Kdyz je text vyssi nez
+ * pri pismu 1,0, neorizne se a posune se nahoru o ten rozdil
+ * ([posunNadpisu]), nejvys o mezeru [mistoNad] nad nim: spodek textu je pak
+ * tam, kde byl pri 1,0, a nadpis roste do mezery nad sebou. Pri pismu 1,0 je
+ * posun nula a Text je presne jako pred U18 (zadny modifikator).
+ */
 @Composable
-private fun MezPopisek(n: Navrh, text: String) {
+private fun MezPopisek(n: Navrh, text: String, mistoNad: Dp) {
+    val mereni = rememberTextMeasurer()
+    val hustota = LocalDensity.current
+    val styl = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp))
+    val posun = posunNadpisu(
+        vyskaTextu = mereni.measure(text, styl, maxLines = 1).size.height,
+        vyskaPri10 = mereni.measure(text, styl, maxLines = 1, density = Density(hustota.density, 1f)).size.height,
+        mistoNad = with(hustota) { mistoNad.roundToPx() },
+    )
     Box(modifier = Modifier.height(n.px(40)), contentAlignment = Alignment.CenterStart) {
         Text(
             text,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            modifier = if (posun == 0) Modifier else Modifier
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .offset { IntOffset(0, -posun) },
         )
     }
 }
+
+/**
+ * Krok U18/A: o kolik pixelu posunout nadpis meze nahoru. Rozdil vysky
+ * textu proti pismu 1,0, ne zaporny a nejvys [mistoNad]. Ciste kvuli JVM
+ * testu.
+ */
+internal fun posunNadpisu(vyskaTextu: Int, vyskaPri10: Int, mistoNad: Int): Int =
+    (vyskaTextu - vyskaPri10).coerceIn(0, maxOf(0, mistoNad))
 
 /** Minus, cislo a plus: 96 + 10 + 88 + 10 + 96 px, vyska 68 px. */
 @Composable

@@ -84,6 +84,7 @@ interface Texty {
     val eloZmereno: String
     val eloPrepocet: String
     val eloUdajAutoru: String
+    val eloNemereno: String
 
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
     val analyzaPartie: String
