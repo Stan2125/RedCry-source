@@ -27,8 +27,10 @@
 #include "light_red_2026_search.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -59,7 +61,9 @@ public:
     std::vector<std::string> prikaz(const std::string& radek);
 
     // Nastavi priznak preruseni. Volatelne z jineho vlakna nez prikaz().
-    // Zamek nebere a brat nesmi - hledani ho v tu chvili drzi.
+    // Zamek mostu JNI nebere a brat nesmi - hledani ho v tu chvili drzi.
+    // Bere jen vlastni kratky zamek cekani_zamek_ (L8), ktery nikdo nedrzi
+    // dele nez po dobu zapisu priznaku nebo testu podminky.
     void zastav_hledani();
 
     bool ma_skoncit() const { return skoncit_; }
@@ -103,6 +107,11 @@ private:
     // (posledni = aktualni). Hledani dostane vsechny krome posledniho.
     std::vector<uint64_t>    historie_{};
     std::atomic<bool>        zastav_{false};
+    // Krok L8: "go infinite" ceka po konci hledani na stop (UCI: bestmove
+    // az po stop). Ceka se na podminkove promenne, ne ve smycce; zastav_
+    // se nastavuje pod cekani_zamek_, aby se probuzeni neztratilo.
+    std::mutex               cekani_zamek_{};
+    std::condition_variable  cekani_cv_{};
     bool                     skoncit_ = false;
 };
 

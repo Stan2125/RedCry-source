@@ -146,6 +146,16 @@ class MezeASila(private val hra: HraProMeze, private val nastaveni: NastaveniMot
     private fun neniCislo(text: String) = texty.neniCislo(text)
 
     /**
+     * Stav po zmene sily motoru [id]. Krok U19/A: i Elo pri oslabeni
+     * Stockfishe pro jeho dlazdici v okne Soupeř.
+     */
+    private fun sSilou(s: GameUiState, id: EngineId, elo: Int?) = s.copy(
+        elo = elo,
+        eloOslabeni = nastaveni.eloPriOslabeni(id),
+        eloOslabeniStockfishe = nastaveni.eloPriOslabeni(EngineId.STOCKFISH),
+    )
+
+    /**
      * Prepinac Plna sila (krok S6). Vypnuti nastavi naposledy pouzite Elo,
      * jinak [EngineId.VYCHOZI_ELO_OSLABENI]. Motor bez Elo nic.
      */
@@ -156,26 +166,34 @@ class MezeASila(private val hra: HraProMeze, private val nastaveni: NastaveniMot
         val elo = if (zapnuto) null else nastaveni.eloPriOslabeni(id)
         if (elo == nastaveni[id].elo) return
         val nova = nastaveni.nastavElo(id, elo)
-        hra.upravStav { it.copy(elo = nova, eloOslabeni = nastaveni.eloPriOslabeni(id)) }
+        hra.upravStav { sSilou(it, id, nova) }
         posliSilu()
     }
 
-    /** Elo zadane cislem z dialogu, orez do mezi motoru jako u hloubky. */
-    fun onEloZadane(text: String) {
-        if (zaneprazdneno()) return
+    /**
+     * Elo zadane cislem z dialogu, orez do mezi motoru jako u hloubky.
+     * Krok U19/B: vrati true, kdyz se Elo nastavilo (okno Soupeř se pak
+     * zavre); prazdne pole, necislo a straz vrati false.
+     */
+    fun onEloZadane(text: String): Boolean {
+        if (zaneprazdneno()) return false
         val id = vybranyMotor
-        val min = id.minElo ?: return
-        val max = id.maxElo ?: return
-        when (val z = ctiZadani(text, min, max)) {
-            Zadani.Prazdne -> Unit
-            Zadani.NeniCislo -> notify(neniCislo(text))
+        val min = id.minElo ?: return false
+        val max = id.maxElo ?: return false
+        return when (val z = ctiZadani(text, min, max)) {
+            Zadani.Prazdne -> false
+            Zadani.NeniCislo -> {
+                notify(neniCislo(text))
+                false
+            }
             is Zadani.Hodnota -> {
                 val nova = nastaveni.nastavElo(id, z.hodnota)
-                hra.upravStav { it.copy(elo = nova, eloOslabeni = nastaveni.eloPriOslabeni(id)) }
+                hra.upravStav { sSilou(it, id, nova) }
                 posliSilu()
                 if (z.orezano) notify(
                     texty.umiEloNastaveno(id.label, min, max, nova)
                 )
+                true
             }
         }
     }

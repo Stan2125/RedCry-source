@@ -178,7 +178,11 @@ void UciEngine::zapamatuj_pozici() {
 }
 
 void UciEngine::zastav_hledani() {
-    zastav_.store(true, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> z(cekani_zamek_);
+        zastav_.store(true, std::memory_order_relaxed);
+    }
+    cekani_cv_.notify_all();
 }
 
 // --- tah podle zapisu e2e4 / a7a8q mezi legalnimi tahy (jako uci.cpp) -------
@@ -372,6 +376,18 @@ std::vector<std::string> UciEngine::proved_go(const std::vector<std::string>& sl
 
     const auto t0 = std::chrono::steady_clock::now();
     const VysledekHledani v = hledej(pozice_, n);
+
+    // Krok L8: "go infinite" nesmi skoncit bez stop ("Do not exit the search
+    // without being told so in this mode!"). Kdyz hledani skonci samo (mat
+    // v prohledane hloubce, hloubka 63), bestmove az po stop - jako
+    // Stockfish search.cpp r. 218-224, ale bez prazdne smycky: vlakno spi na
+    // podminkove promenne a procesor nezatezuje. nativeStop/nativeSearchInfo
+    // zamek mostu neberou, takze je cekani neblokuje.
+    if (nekonecno) {
+        std::unique_lock<std::mutex> z(cekani_zamek_);
+        cekani_cv_.wait(z, [this] { return zastav_.load(std::memory_order_relaxed); });
+    }
+
     const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - t0).count();
 

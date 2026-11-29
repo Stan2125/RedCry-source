@@ -3,6 +3,7 @@ package cz.redcry.chess.texty
 import cz.redcry.chess.engine.ChybaMotoru
 import cz.redcry.chess.model.Side
 import cz.redcry.chess.ui.PolozkaHry
+import cz.redcry.chess.ui.Predvolba
 
 // Vsechny texty, ktere uzivatel vidi nebo slysi (TalkBack), krok J1.
 // Jeden jazyk = jeden objekt; cesky je [TextyCz], kde je u kazdeho textu
@@ -33,12 +34,19 @@ interface Texty {
     val dobiha: String
     val hrajNejlepsi: String
     fun hrajNejlepsiSekundy(sekund: Int): String
+    // Krok U20/A: dily 2 a 3 pruhu Premyslet (vypinace "pocitac hraje").
+    val pocitac: String
+    val cernymi: String
+    val bilymi: String
+    val pocitacHrajeCernymi: String
+    val pocitacHrajeBilymi: String
     val nejlepsiTah: String
     val aktualniTah: String
     val hloubka: String
     val hloubkaKniha: String
 
     // --- Hlavni obrazovka: ovladani motoru ----------------------------------
+    val souper: String
     val engine: String
     val plnaSila: String
     val silaElo: String
@@ -85,6 +93,17 @@ interface Texty {
     val eloPrepocet: String
     val eloUdajAutoru: String
     val eloNemereno: String
+
+    // --- Okno Soupeř (krok U19/A) -------------------------------------------
+    val predefinovanaObtiznost: String
+    fun nazevPredvolby(predvolba: Predvolba): String
+    // Krok U21/A: 2. radek karty Soupeř mimo predvolby.
+    val bezOmezeni: String
+    val vlastniNastaveni: String
+    fun popisPredvolby(predvolba: Predvolba): String
+    val eloNemerenoDlazdice: String
+    fun eloPodleNastaveni(min: Int, max: Int): String
+    val poznamkaSouper: String
 
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
     val analyzaPartie: String
@@ -163,6 +182,8 @@ interface Texty {
     val starsiPoziceHledani: String
     val knihovnaZapnuta: String
     val knihovnaVypnuta: String
+    // Krok U21/B: Premyslet za cloveka vypnulo rezim "pocitac hraje sam".
+    val pocitacUzNehrajeSam: String
     val knihovnaChyba: String
     fun nizsiHloubkaNejde(min: Int): String
     fun umiNejvysHloubku(motor: String, max: Int): String

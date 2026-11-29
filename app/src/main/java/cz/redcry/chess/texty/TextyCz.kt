@@ -2,6 +2,7 @@ package cz.redcry.chess.texty
 
 import cz.redcry.chess.model.Side
 import cz.redcry.chess.ui.PolozkaHry
+import cz.redcry.chess.ui.Predvolba
 
 // Ceske texty aplikace (krok J1). Zaroven seznam textu k prekladu: u kazdeho
 // je, kde se ukazuje, kdyz to neni zrejme ze jmena. Texty jsou opsane
@@ -46,6 +47,16 @@ object TextyCz : Texty {
     override val hrajNejlepsi = "Zahrát nejlepší"
     /** Fialove tlacitko za hledani s uplynulym casem. */
     override fun hrajNejlepsiSekundy(sekund: Int) = "Zahrát nejlepší (" + sekund + " s)"
+    /** Krok U20/A: horni radek vypinacu v pruhu Přemýšlet. */
+    override val pocitac = "Počítač"
+    /** Spodni radek vypinace, pocitac hraje cernymi. */
+    override val cernymi = "černými"
+    /** Spodni radek vypinace, pocitac hraje bilymi. */
+    override val bilymi = "bílými"
+    /** TalkBack: vypinac Počítač černými. */
+    override val pocitacHrajeCernymi = "Počítač hraje černými"
+    /** TalkBack: vypinac Počítač bílými. */
+    override val pocitacHrajeBilymi = "Počítač hraje bílými"
     /** Leva dlazdice za hledani. */
     override val nejlepsiTah = "Nejlepší tah"
     /** Leva dlazdice mimo hledani: naposledy zahrany tah. */
@@ -57,11 +68,16 @@ object TextyCz : Texty {
 
     // --- Hlavni obrazovka: ovladani motoru ----------------------------------
 
-    /** Popisek vyberu motoru. */
+    /** Popisek bloku Soupeř, klepnuti otevre okno Soupeř (krok U19/A). */
+    override val souper = "Soupeř"
+    /**
+     * Nadpis sekce s dlazdicemi motoru v okne Soupeř. Do kroku U19/A
+     * popisek vyberu motoru na hlavni obrazovce.
+     */
     override val engine = "Motor"
-    /** Prepinac u Stockfishe. */
+    /** Prepinac v dlazdici Stockfishe a nazev predvolby Plna sila. */
     override val plnaSila = "Plná síla"
-    /** Radek s Elo u Stockfishe a nadpis dialogu zadani Elo. */
+    /** Nadpis dialogu zadani Elo. */
     override val silaElo = "Síla ELO"
     /** Nad krokovacem hloubky a nadpis dialogu zadani. */
     override val maxHloubka = "Max hloubka"
@@ -170,6 +186,37 @@ object TextyCz : Texty {
     override val eloUdajAutoru = "údaj autorů Stockfishe"
     /** Treti sloupec tabulky Elo u LightRedu 2026 (krok L6, mereni az v L7). */
     override val eloNemereno = "neměřeno"
+
+    // --- Okno Soupeř (krok U19/A) -------------------------------------------
+
+    /** Nadpis sekce s predvolbami. */
+    override val predefinovanaObtiznost = "Předdefinovaná obtížnost"
+    /** Nazev predvolby: radek v okne a druhy radek bloku Soupeř. */
+    override fun nazevPredvolby(predvolba: Predvolba) = when (predvolba) {
+        Predvolba.UPLNY_ZACATECNIK -> "Úplný začátečník"
+        Predvolba.ZACATECNIK -> "Začátečník"
+        Predvolba.HOSPODSKY_HRAC -> "Hospodský hráč"
+        Predvolba.KLUBOVY_HRAC -> "Klubový hráč"
+        Predvolba.SILNY_KLUBOVY_HRAC -> "Silný klubový hráč"
+        Predvolba.MISTR -> "Mistr"
+        Predvolba.PLNA_SILA -> plnaSila
+    }
+    /** Krok U21/A: 2. radek karty Soupeř, motor ve vychozim nastaveni. */
+    override val bezOmezeni = "Bez omezení"
+    /** Krok U21/A: 2. radek karty Soupeř, nastaveni mimo predvolby. */
+    override val vlastniNastaveni = "Vlastní nastavení"
+    /** Sedy popis vpravo v radku predvolby: "Stockfish, Elo 1320". */
+    override fun popisPredvolby(predvolba: Predvolba) = when {
+        predvolba.elo != null -> predvolba.motor.label + ", Elo " + predvolba.elo
+        predvolba.motor.minElo != null -> predvolba.motor.label + " bez omezení"
+        else -> predvolba.motor.label + ", hloubka " + predvolba.hloubka
+    }
+    /** Sedy radek v dlazdici LightRedu 2026. */
+    override val eloNemerenoDlazdice = "Elo neměřeno"
+    /** Sedy radek v dlazdici Stockfishe. */
+    override fun eloPodleNastaveni(min: Int, max: Int) = "Elo $min–$max podle nastavení"
+    /** Poznamka pod predvolbami. */
+    override val poznamkaSouper = "Elo motorů bez omezení síly platí pro 5 s na tah."
 
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
 
@@ -304,6 +351,8 @@ object TextyCz : Texty {
     /** Prepnuti v menu Hra. */
     override val knihovnaZapnuta = "Knihovna zahájení zapnuta."
     override val knihovnaVypnuta = "Knihovna zahájení vypnuta."
+    /** Krok U21/B: Přemýšlet na tahu člověka vypnulo režim počítač hraje sám. */
+    override val pocitacUzNehrajeSam = "Počítač už nehraje sám."
     /** Knihovna z assets nesla nacist (krok K1/B); hraje se bez ni. */
     override val knihovnaChyba = "Knihovnu zahájení se nepodařilo načíst."
     /** Krokovac hloubky na spodnim kraji. */

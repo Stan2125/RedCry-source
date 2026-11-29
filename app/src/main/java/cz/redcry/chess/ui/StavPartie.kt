@@ -145,3 +145,21 @@ fun konecZeStavu(stav: String, naTahu: Side?, vyskytu: Int = 1): KonecPartie? = 
 fun tahOdboceni(aktualni: List<Move>, referencni: List<Move>): Int? =
     (0 until maxOf(aktualni.size, referencni.size))
         .firstOrNull { aktualni.getOrNull(it) != referencni.getOrNull(it) }
+
+/**
+ * Krok U20/A: ma pocitac v rezimu "Pocitac hraje" zacit premyslet sam?
+ * [rezim] je barva, kterou hraje pocitac (null = rucne), [naTahu] strana
+ * na tahu v pozici na desce. Ano jen v rezimu, kdyz je na tahu barva
+ * pocitace, partie na desce neskoncila a nic se nehleda.
+ *
+ * Kdy se na to ptat, rozhoduje volajici: jen po nove zahranem tahu, po
+ * potvrzene nove partii a po zapnuti vypinace (docs/POZNAMKY-UI.md, U20/A),
+ * nikdy po listovani, ⟳, nacteni partie, zmene soupere ani analyze.
+ * Ciste kvuli JVM testu.
+ */
+fun pocitacMaTahnout(
+    rezim: Side?,
+    naTahu: Side,
+    konecPartie: KonecPartie?,
+    stavHledani: StavHledani,
+): Boolean = rezim != null && rezim == naTahu && konecPartie == null && stavHledani == StavHledani.KLID

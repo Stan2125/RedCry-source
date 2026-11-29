@@ -25,16 +25,12 @@ import androidx.compose.ui.unit.dp
  * presunulo do menu Hra, radek Sila ELO je o pul radku vys. Vsechno
  * uvolnene misto dostala deska - porad nejvic [DESKA], tedy plna sirka obsahu.
  *
- * Krok U15: levy sloupec ovladani zacina radkem s prepinacem jazyka a (i),
- * vysokym jako tlacitka rady dole ([RADEK_JAZYKA]), a Engine s vyberem
- * motoru se vejde do jednoho radku. Radek jazyka je o [JAZYK_NAVIC] vyssi
- * nez ostatni, o tolik je mensi [MEZERA_OVLADANI] a vetsi [OVLADANI].
- * [PEVNE] se nemeni, deska je tedy vsude stejne velka.
- *
- * Krok U16 (replika uzivatele `docs/navrhy/u16-replika.json`): pod radkem
- * jazyka pribyla [MEZERA_POD_JAZYKEM], radky Engine, Plna sila a Sila ELO
- * jsou o ni niz. Vezme se z [MEZERA_SIPKY], takze tlacitka dole i [PEVNE]
- * zustavaji. Pravy sloupec zacina o 20 vlevo ([LEVY_SLOUPEC] 559).
+ * Kroky U15 a U16 skladaly pod dlazdice levy sloupec (jazyk a (i), Engine,
+ * Plna sila, Sila ELO) a pravy s mezemi. Od kroku U21/A je cely blok od
+ * horniho kraje dlazdic po radu tlacitek ([BLOK_OVLADANI]) rozdeleny na dva
+ * sloupce siroke jako dlazdice ([SLOUPEC]): vlevo Nejlepsi tah, Hloubka
+ * a karta Soupeř, vpravo CZ a (i), Max hloubka a Max sekund. Vyska bloku se
+ * nezmenila, [PEVNE] ani deska taky ne.
  */
 internal class Navrh(private val dpNaPx: Float, val deska: Dp) {
 
@@ -58,69 +54,54 @@ internal class Navrh(private val dpNaPx: Float, val deska: Dp) {
         const val MEZERA_DLAZDICE = 30   // think -> currentBox
         const val DLAZDICE = 113         // currentBox, depthBox
         /**
-         * O kolik je radek jazyka (krok U15) vyssi nez ostatni radky ovladani:
-         * ma vysku tlacitek [SIPKY], ostatni [RADEK_OVLADANI].
+         * Krok U21/A: od horniho kraje dlazdic po horni kraj rady tlacitek.
+         * Do U21 DLAZDICE + mezera 41 + blok ovladani 351 + mezera 26 - cislo
+         * se nezmenilo, rada tlacitek zustala na miste.
          */
-        const val JAZYK_NAVIC = 12
-        /** currentBox -> engineLabel 53, od kroku U15 o [JAZYK_NAVIC] min. */
-        const val MEZERA_OVLADANI = 53 - JAZYK_NAVIC
-        /** O kolik je radek Sila ELO vys nez v navrhu (krok U6/A): pul jeho vysky 58. */
-        const val ELO_VYS = 29
+        const val BLOK_OVLADANI = 531
+        /** Krok U21/A: mezi dlazdici Nejlepsi tah a Hloubka (pod sebou). */
+        const val MEZERA_DLAZDIC = 25
+        /** Krok U21/A: vyska karty Soupeř od horni po spodni caru ramecku. */
+        const val KARTA = 196
         /**
-         * Mezera mezi radkem jazyka a radkem Engine (krok U16). Mezera pod
-         * CZ/(i) a nad tlacitky dole pak vyjde 54 : 55.
+         * Krok U21/A: mezera nad kartou Soupeř a pod ni, stejna - karta je
+         * svisle na stredu mezi dlazdici Hloubka a radou tlacitek (42).
+         * Popisek v horni care se do ni nepocita.
          */
-        const val MEZERA_POD_JAZYKEM = 10
+        const val MEZERA_KARTY = (BLOK_OVLADANI - 2 * DLAZDICE - MEZERA_DLAZDIC - KARTA) / 2
         /**
-         * engineLabel.y 1260 .. eloLabel spodek 1618 = 358, od kroku U6/A
-         * o [ELO_VYS] min, od kroku U15 o [JAZYK_NAVIC] vic, od kroku U16
-         * o [MEZERA_POD_JAZYKEM] vic (351).
+         * Krok U21/A: od spodku tlacitek Max sekund po horni kraj rady
+         * tlacitek (asi o 16 vys nez spodek karty).
          */
-        const val OVLADANI = 358 - ELO_VYS + JAZYK_NAVIC + MEZERA_POD_JAZYKEM
-        /** eloLabel -> navBack 36, od kroku U16 o [MEZERA_POD_JAZYKEM] min (26). */
-        const val MEZERA_SIPKY = 36 - MEZERA_POD_JAZYKEM
+        const val POD_SEKUNDAMI = 59
         const val SIPKY = 100            // navBack .. navSave
-
-        // Radky leveho sloupce ovladani (krok U15), dohromady [OVLADANI].
-        /** Prepinac jazyka a (i): vysoke jako tlacitka rady dole. Pod nim [MEZERA_POD_JAZYKEM]. */
-        const val RADEK_JAZYKA = SIPKY
-        /** Engine a Plna sila (fullPowerLabel, vyska 88). */
-        const val RADEK_OVLADANI = 88
-        /** Plna sila -> Sila ELO: 36 v navrhu, od kroku U6/A o [ELO_VYS] min. */
-        const val MEZERA_ELO = 36 - ELO_VYS
-        /** Sila ELO (eloLabel, vyska 58). */
-        const val RADEK_ELO = 58
         const val DOLE = 22              // spodni okraj pod radou tlacitek
 
         /** Pevne radky bez desky. */
         const val PEVNE = NAHORE + MEZERA_TAH + TAH + MEZERA_PREMYSLEJ + PREMYSLEJ +
-            MEZERA_DLAZDICE + DLAZDICE + MEZERA_OVLADANI + OVLADANI + MEZERA_SIPKY +
-            SIPKY + DOLE
+            MEZERA_DLAZDICE + BLOK_OVLADANI + SIPKY + DOLE
 
         // Vodorovne.
         const val MEZERA_VEDLE = 26      // currentBox -> depthBox
         const val MEZERA_SIPEK = 18      // mezi tlacitky rady ‹ › ⟳ Hra
+        /** Krok U21/A: sirka sloupce pod pruhem = sirka dlazdice (430). */
+        const val SLOUPEC = (OBSAH - MEZERA_VEDLE) / 2
         /**
-         * Levy sloupec ovladani: od x = 44 po zacatek praveho (secondsLabel.x
-         * = 623, od kroku U16 o 20 vlevo, 603). Steppery praveho sloupce (300)
-         * pak konci 27 pred krajem obsahu, podobne jako popisky vlevo (24).
+         * Krok U21/A: odsazeni Max hloubka a Max sekund od leveho kraje
+         * praveho sloupce. Do U21 stal blok na x = 559 od kraje obsahu (103
+         * od sloupce); od U21 o asi 11 dp (27 px na Pixelu 4a) vlevo.
          */
-        const val LEVY_SLOUPEC = 559
+        const val ODSAZENI_MEZI = 76
 
         /** Vahy rady dole: tlacitka ‹ › ⟳ a Hra ve zbytku (krok U6/A). */
         const val VAHA_TLACITKA = 160f
         const val VAHA_HRA = 174f
         /**
          * Sirka tlacitek ‹, › a ⟳ v rade dole, asi 203,55 px. Prepinac
-         * jazyka a (i) maji tutez (krok U15).
+         * jazyka a (i) maji tutez (krok U15, od U21/A v pravem sloupci).
          */
         const val SIRKA_TLACITKA =
             (OBSAH - 3 * MEZERA_SIPEK) * VAHA_TLACITKA / (3 * VAHA_TLACITKA + VAHA_HRA)
-        /**
-         * Pravy kraj (i) = pravy kraj tlacitka ›, asi 425,1 px od leveho
-         * kraje obsahu. K nemu se zprava zarovnava ovladani pod (krok U15).
-         */
-        const val KRAJ_OVLADANI = 2 * SIRKA_TLACITKA + MEZERA_SIPEK
 
         fun pro(sirka: Dp, vyska: Dp): Navrh {
             val dpNaPx = minOf(sirka.value / PLATNO, vyska.value / (PEVNE + DESKA_MIN))

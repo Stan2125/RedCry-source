@@ -318,9 +318,12 @@ internal fun PrepinacJazyka(
 }
 
 /**
- * Horni radek leveho sloupce ovladani (krok U15): prepinac jazyka a (i).
- * Oba maji velikost tlacitek ‹ a › z rady dole a stoji presne nad nimi.
- * (i) se sem presunulo z rady dole, kde ho zakryvala hlaska Snackbaru.
+ * Prepinac jazyka a (i) (krok U15). Oba maji velikost tlacitek ‹ a › z rady
+ * dole. (i) se sem presunulo z rady dole, kde ho zakryvala hlaska Snackbaru.
+ *
+ * Krok U21/A: nahore v pravem sloupci, prepinac u leveho a (i) u praveho
+ * kraje sloupce ([modifier] nese sirku sloupce); do U21 stal radek v levem
+ * sloupci nad tlacitky ‹ a ›.
  */
 @Composable
 internal fun RadekJazyka(
@@ -328,11 +331,12 @@ internal fun RadekJazyka(
     jazyk: Jazyk,
     onJazyk: (Jazyk) -> Unit,
     onInfo: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val texty = LocalTexty.current
     Row(
-        modifier = Modifier.height(n.px(Navrh.RADEK_JAZYKA)),
-        horizontalArrangement = Arrangement.spacedBy(n.px(Navrh.MEZERA_SIPEK)),
+        modifier = modifier.height(n.px(Navrh.SIPKY)),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         val sirka = Modifier.width(n.px(Navrh.SIRKA_TLACITKA)).fillMaxHeight()
         PrepinacJazyka(jazyk = jazyk, onZmena = onJazyk, modifier = sirka)

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cz.redcry.chess.engine.EngineFactory
 import cz.redcry.chess.kniha.Zahajeni
 import cz.redcry.chess.texty.LocalTexty
 import cz.redcry.chess.texty.Texty
@@ -321,23 +322,19 @@ internal fun vejdeSeVedle(sirkaPopisku: Int, mezera: Int, sirkaHodnoty: Int, sir
 /**
  * Elo motoru do okna (i) (krok U14/A). Prvni radek je hlavicka.
  *
- * Zdroje cisel:
- *  - Light Red, RedMAX a Crafty: docs/MERENI-ELO.md, oddil Souhrn (E1/D,
- *    E1/C; Crafty je hruby prepocet E1 - 214, nemereny);
- *  - LightRed 2026: zatim nemereny (krok L6), "—"; mereni v kroku L7;
- *  - Stockfish: app/src/main/cpp/stockfish/search.h r. 251, "Skill 0 .. 19
- *    now covers CCRL Blitz Elo from 1320 to 3190, approximately";
- *  - veta pod tabulkou o 200 slabsim Stockfishi: docs/MERENI-ELO.md, E1/C
- *    (zkraceni hledani ho oslabuje asi o 214 Elo pri N = 2650).
+ * Cisla i jejich zdroje jsou od kroku U19/A v [eloMotoru] (EloMotoru.kt),
+ * spolecne s dlazdicemi okna Soupeř. Radky jdou v poradi
+ * [EngineFactory.vse].
+ *
+ * Veta pod tabulkou o 200 slabsim Stockfishi: docs/MERENI-ELO.md, E1/C
+ * (zkraceni hledani ho oslabuje asi o 214 Elo pri N = 2650).
  */
-private fun tabulkaElo(texty: Texty) = listOf(
-    listOf(texty.eloMotor, texty.eloElo, texty.eloMereni),
-    listOf("LightRed", "1569 ± 65", texty.eloZmereno),
-    listOf("LightRed 2026", "—", texty.eloNemereno),
-    listOf("RedMax", "2415 ± 113", texty.eloZmereno),
-    listOf("Crafty", "≈ 2600", texty.eloPrepocet),
-    listOf("Stockfish", "1320–3190", texty.eloUdajAutoru),
-)
+private fun tabulkaElo(texty: Texty) =
+    listOf(listOf(texty.eloMotor, texty.eloElo, texty.eloMereni)) +
+        EngineFactory.vse().map { id ->
+            val e = eloMotoru(id)
+            listOf(id.label, eloVTabulce(e), zdrojElo(e, texty))
+        }
 
 /**
  * Tabulka [tabulkaElo]. Od kroku J2 radek po radku: kazdy radek je Row
@@ -466,7 +463,7 @@ private fun PulTahBunka(
 }
 
 @Composable
-private fun DialogNadpis(text: String, modifier: Modifier = Modifier.padding(bottom = 4.dp)) {
+internal fun DialogNadpis(text: String, modifier: Modifier = Modifier.padding(bottom = 4.dp)) {
     Text(
         text = text,
         fontSize = 12.sp,

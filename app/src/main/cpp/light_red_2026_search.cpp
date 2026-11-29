@@ -711,6 +711,18 @@ VysledekHledani hledej(const Pozice& start, const NastaveniHledani& n) {
             for (int i = 0; i < v.delka_varianty; ++i) pr.varianta[i] = v.varianta[i];
             n.hlaseni(n.hlaseni_kontext, pr);
         }
+
+        // Krok L8: konec prohlubovani po nalezeni matu (jako RedMAX
+        // red_max_search.cpp r. 1505 a Crafty crafty_search.cpp r. 1732).
+        // Mat za p pultahu (dany i dostavany), ktery lezi uvnitr nominalni
+        // hloubky d (p <= d): strom do hloubky d je prohledany cely, kratsi
+        // mat by se uz nasel, dalsi kolo nic nezmeni. Mat za horizontem
+        // (p > d, nasel ho jen prodlouzeni pri sachu) se dal prohlubuje.
+        // Vyhrada (nulovy tah, stropy prodlouzeni) v deniku, oddil L8.
+        if (hodnota > HRANICE_MATU || hodnota < -HRANICE_MATU) {
+            const int pultahu_do_matu = MAT - (hodnota > 0 ? hodnota : -hodnota);
+            if (pultahu_do_matu <= d) break;
+        }
     }
 
     v.preruseno = h->preruseno;

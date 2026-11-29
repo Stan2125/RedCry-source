@@ -76,6 +76,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val FIALOVA = Color(0xFF7B1FA2)
 
 /**
+ * Krok U20/A: podbarveni zapnuteho vypinace "Počítač černými/bílými"
+ * v pruhu Přemýšlet ([PruhPremyslej]), barva z nahledu. Mimo schema
+ * motivu: primaryContainer (#EADDFF) je od pozadi (#FEF7FF) odlisny jen
+ * malo a zapnuty dil by se od vypnuteho skoro nelisil.
+ */
+internal val PODBARVENI_ZAPNUTO = Color(0xFFDCCEF5)
+
+/**
  * Typ, pod kterym se uklada partie. Pri NACITANI se schvalne nepouziva:
  * spousta spravcu souboru `application/x-chess-pgn` nezna a soubor by pod
  * timhle filtrem vubec neukazala. Tam se proto posila zastupny typ,
@@ -132,6 +140,11 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
     var zaznamOtevren by remember { mutableStateOf(false) }
     // Ktera z obou mezi se prave zadava cislem; null = dialog zavreny.
     var zadavanaMez by remember { mutableStateOf<ZadavanaMez?>(null) }
+    // Krok U19/A: okno Soupeř. Otevreni a zavreni samo nic nemeni.
+    var souperOtevren by remember { mutableStateOf(false) }
+    // Krok U19/B: zadani Elo Stockfishe z okna Soupeř, hodnota je
+    // predvyplneni; null = zadani zavrene.
+    var zadaniEloSouper by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val a11y = LocalAccessibilityManager.current
@@ -355,6 +368,15 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                             maxLines = 1,
                         )
                     }
+                } else if (state.stavHledani == StavHledani.KLID) {
+                    // Krok U20/A: v klidu trojdilny pruh na miste tlacitka,
+                    // [Přemýšlet] [Počítač černými] [Počítač bílými].
+                    PruhPremyslej(
+                        pocitacHraje = state.pocitacHraje,
+                        onPremyslet = viewModel::onThinkClick,
+                        onPocitacHraje = viewModel::onPocitacHraje,
+                        modifier = premyslejModifier,
+                    )
                 } else {
                     val dobiha = state.stavHledani == StavHledani.DOBIHA_ZAHRAT
                     // Za analyzy (A1/B) sede jako pri dobihani, ale text
@@ -383,86 +405,82 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
 
                 Spacer(Modifier.height(n.px(Navrh.MEZERA_DLAZDICE)))
 
+                // Krok U21/A: od dlazdic po radu tlacitek dva sloupce siroke
+                // jako dlazdice. Vlevo Nejlepsi tah, Hloubka a karta Soupeř,
+                // vpravo CZ a (i), Max hloubka a Max sekund. Vyska bloku je
+                // pevna (BLOK_OVLADANI), takze rada tlacitek zustava na miste
+                // a prepnuti motoru ani velke pismo nic neposune.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(n.px(Navrh.DLAZDICE)),
+                        .height(n.px(Navrh.BLOK_OVLADANI)),
                     horizontalArrangement = Arrangement.spacedBy(n.px(Navrh.MEZERA_VEDLE)),
                 ) {
-                    // SAN, kdyz ho motor umi; jinak souradnicovy tvar z modelu.
-                    // Move.toString() se kvuli tomu nemeni - model o notaci vedet nema.
-                    //
-                    // Popisek se prepina podle stavu: za hledani je v dlazdici
-                    // nejlepsi NALEZENY tah, ktery jeste nikdo nezahral; jindy je
-                    // to naposledy zahrany tah, at ho zahral motor nebo ruka.
-                    // Za analyzy (A1/B) je tam taky nalezeny tah z Info.
-                    val hleda = state.stavHledani == StavHledani.HLEDA ||
-                        state.stavHledani == StavHledani.ANALYZA
-                    MetricCard(
-                        if (hleda) texty.nejlepsiTah else texty.aktualniTah,
-                        state.bestMoveSan ?: state.bestMove?.toString() ?: "—",
-                        Modifier.weight(1f).fillMaxHeight(),
-                    )
-                    // Krok K1/B: po tahu z knihovny zadna hloubka neni.
-                    MetricCard(
-                        texty.hloubka,
-                        textHloubky(state.depth, state.zKnihy, texty),
-                        Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-
-                Spacer(Modifier.height(n.px(Navrh.MEZERA_OVLADANI)))
-
-                // Pevna vyska bloku: radky Stockfishe maji misto vyhrazene
-                // i u ostatnich motoru, takze prepnuti motoru nic neposune.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(n.px(Navrh.OVLADANI)),
-                ) {
-                    Column(modifier = Modifier.width(n.px(Navrh.LEVY_SLOUPEC))) {
+                    Column(modifier = Modifier.width(n.px(Navrh.SLOUPEC))) {
+                        val dlazdice = Modifier.fillMaxWidth().height(n.px(Navrh.DLAZDICE))
+                        // SAN, kdyz ho motor umi; jinak souradnicovy tvar z modelu.
+                        // Move.toString() se kvuli tomu nemeni - model o notaci vedet nema.
+                        //
+                        // Popisek se prepina podle stavu: za hledani je v dlazdici
+                        // nejlepsi NALEZENY tah, ktery jeste nikdo nezahral; jindy je
+                        // to naposledy zahrany tah, at ho zahral motor nebo ruka.
+                        // Za analyzy (A1/B) je tam taky nalezeny tah z Info.
+                        val hleda = state.stavHledani == StavHledani.HLEDA ||
+                            state.stavHledani == StavHledani.ANALYZA
+                        MetricCard(
+                            if (hleda) texty.nejlepsiTah else texty.aktualniTah,
+                            state.bestMoveSan ?: state.bestMove?.toString() ?: "—",
+                            dlazdice,
+                        )
+                        Spacer(Modifier.height(n.px(Navrh.MEZERA_DLAZDIC)))
+                        // Krok K1/B: po tahu z knihovny zadna hloubka neni.
+                        MetricCard(
+                            texty.hloubka,
+                            textHloubky(state.depth, state.zKnihy, texty),
+                            dlazdice,
+                        )
+                        Spacer(Modifier.height(n.px(Navrh.MEZERA_KARTY)))
+                        // Krok U19/A: karta otevre okno Soupeř, od U7/A i v
+                        // rozehrane partii (novy motor dostane pozici
+                        // z historie). Za hledani ne.
+                        KartaSouper(
+                            engineName = state.engineName,
+                            popis = popisSoupere(
+                                state.motor,
+                                MezeHledani(state.maxHloubka, state.maxSekund, state.elo),
+                                texty,
+                            ),
+                            odemceno = state.stavHledani == StavHledani.KLID,
+                            onOtevrit = { souperOtevren = true },
+                            modifier = Modifier.fillMaxWidth().height(n.px(Navrh.KARTA)),
+                        )
+                    }
+                    Column(modifier = Modifier.width(n.px(Navrh.SLOUPEC))) {
+                        // CZ a (i) svisle na stredu dlazdice Nejlepsi tah.
+                        Spacer(Modifier.height(n.px((Navrh.DLAZDICE - Navrh.SIPKY) / 2f)))
                         RadekJazyka(
                             n = n,
                             jazyk = state.jazyk,
                             onJazyk = viewModel::onJazyk,
                             onInfo = { zaznamOtevren = true },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        // Krok U16: Engine a pod nim Sila o kousek niz.
-                        Spacer(Modifier.height(n.px(Navrh.MEZERA_POD_JAZYKEM)))
-                        EngineBlok(
+                        MezeSloupec(
                             n = n,
-                            engineName = state.engineName,
-                            // Od kroku U7/A i v rozehrane partii: novy motor
-                            // dostane pozici z historie. Za hledani ne.
-                            selectable = state.stavHledani == StavHledani.KLID,
-                            onEngineSelected = viewModel::onEngineSelected,
+                            maxHloubka = state.maxHloubka,
+                            maxSekund = state.maxSekund,
+                            // Tytez situace jako u karty Soupeř: za hledani ani za jeho
+                            // dobihani se meze menit nesmi, prislo by to az pristi tah.
+                            odemceno = state.stavHledani == StavHledani.KLID,
+                            onHloubkaZmena = viewModel::onHloubkaZmena,
+                            onSekundyZmena = viewModel::onSekundyZmena,
+                            onZadat = { zadavanaMez = it },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = n.px(Navrh.ODSAZENI_MEZI)),
                         )
-                        // Krok S6: jen u motoru, ktery silu podle Elo umi (Stockfish).
-                        if (state.rozsahElo != null) {
-                            SilaBlok(
-                                n = n,
-                                elo = state.elo,
-                                odemceno = state.stavHledani == StavHledani.KLID,
-                                onPlnaSila = viewModel::onPlnaSila,
-                                onZadat = { zadavanaMez = ZadavanaMez.ELO },
-                            )
-                        }
                     }
-                    MezeSloupec(
-                        n = n,
-                        maxHloubka = state.maxHloubka,
-                        maxSekund = state.maxSekund,
-                        // Tytez situace jako u vyberu motoru: za hledani ani za jeho
-                        // dobihani se meze menit nesmi, prislo by to az pristi tah.
-                        odemceno = state.stavHledani == StavHledani.KLID,
-                        onHloubkaZmena = viewModel::onHloubkaZmena,
-                        onSekundyZmena = viewModel::onSekundyZmena,
-                        onZadat = { zadavanaMez = it },
-                        modifier = Modifier.weight(1f),
-                    )
                 }
-
-                Spacer(Modifier.height(n.px(Navrh.MEZERA_SIPKY)))
 
                 Row(
                     modifier = Modifier
@@ -570,6 +588,45 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
             )
         }
 
+        // Krok U19/A: pred dialogem zadani, aby dialog Elo byl nad oknem.
+        // Za hledani a analyzy se okno neotevre (KartaSouper), stejne jako
+        // driv vyber motoru; ViewModel to hlida taky.
+        // Krok U19/B: volba se provede a okno se zavre, i kdyz ji ViewModel
+        // odmitne (hlaska pak sviti na hlavni obrazovce). Zrušit nic nevraci -
+        // dokud je okno otevrene, nic se nemeni.
+        if (souperOtevren) {
+            val zavriOkno = { souperOtevren = false }
+            SouperOkno(
+                motor = state.motor,
+                meze = MezeHledani(state.maxHloubka, state.maxSekund, state.elo),
+                eloOslabeniStockfishe = state.eloOslabeniStockfishe,
+                onVyberMotoru = { viewModel.onVyberMotoru(it); zavriOkno() },
+                onPlnaSila = { viewModel.onPlnaSila(true); zavriOkno() },
+                onZadatElo = { zadaniEloSouper = it },
+                onPredvolba = { viewModel.onPredvolba(it); zavriOkno() },
+                onZrusit = zavriOkno,
+            )
+        }
+
+        // Krok U19/B: rozsah vzdy Stockfishe, ne state.rozsahElo - ten patri
+        // vybranemu motoru a u jineho je null. Zadani se po potvrzeni zavre
+        // vzdy, okno Soupeř jen tehdy, kdyz se Elo nastavilo. Zruseni zadani
+        // nic nemeni a okno zustane.
+        zadaniEloSouper?.let { predvyplneno ->
+            val sf = EngineId.STOCKFISH
+            ZadaniMezeDialog(
+                nadpis = texty.silaElo,
+                rozsah = "" + sf.minElo + "–" + sf.maxElo,
+                hodnota = predvyplneno,
+                onPotvrdit = {
+                    val nastaveno = viewModel.onEloStockfishe(it)
+                    zadaniEloSouper = null
+                    if (nastaveno) souperOtevren = false
+                },
+                onDismiss = { zadaniEloSouper = null },
+            )
+        }
+
         zadavanaMez?.let { mez ->
             val zavri = { zadavanaMez = null }
             when (mez) {
@@ -587,15 +644,6 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                     onPotvrdit = { viewModel.onSekundyZadane(it); zavri() },
                     onDismiss = zavri,
                 )
-                ZadavanaMez.ELO -> state.rozsahElo?.let { rozsah ->
-                    ZadaniMezeDialog(
-                        nadpis = texty.silaElo,
-                        rozsah = "" + rozsah.first + "–" + rozsah.last,
-                        hodnota = state.elo ?: rozsah.first,
-                        onPotvrdit = { viewModel.onEloZadane(it); zavri() },
-                        onDismiss = zavri,
-                    )
-                }
             }
         }
 

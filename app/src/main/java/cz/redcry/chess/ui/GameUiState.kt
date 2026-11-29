@@ -5,6 +5,7 @@ import cz.redcry.chess.engine.EngineId
 import cz.redcry.chess.kniha.Zahajeni
 import cz.redcry.chess.model.Move
 import cz.redcry.chess.model.Position
+import cz.redcry.chess.model.Side
 import cz.redcry.chess.model.Square
 
 // Stav obrazovky, ktery vystavuje GameViewModel.
@@ -15,6 +16,13 @@ data class GameUiState(
     val selected: Square? = null,
     val targets: List<Square> = emptyList(),
     val flipped: Boolean = false,
+    /**
+     * Krok U20/A: kterou barvou hraje pocitac sam - null = rucne (vychozi),
+     * jinak [Side.WHITE] nebo [Side.BLACK]. Meni ho jen vypinace v pruhu
+     * Premyslet ([GameViewModel.onPocitacHraje]); prezije novou partii
+     * i zmenu soupere, mezi spustenimi aplikace se neuklada.
+     */
+    val pocitacHraje: Side? = null,
     val stavHledani: StavHledani = StavHledani.KLID,
     /** Hloubka, kterou hledani UZ DOKONCILO. Strop hledani je [maxHloubka]. */
     val depth: Int? = null,
@@ -50,6 +58,14 @@ data class GameUiState(
      * ho ale drzi dal: rika, co prijde po vypnuti Plne sily.
      */
     val eloOslabeni: Int? = null,
+    /**
+     * Krok U19/A: Elo, na ktere Stockfish spadne po vypnuti Plne sily, i kdyz
+     * je vybrany jiny motor - dlazdice Stockfishe v okne Soupeř ho ukazuje
+     * sede. Za vybraneho Stockfishe totez co [eloOslabeni].
+     */
+    val eloOslabeniStockfishe: Int? = null,
+    /** Krok U19/A: vybrany motor (okno Soupeř, predvolby). */
+    val motor: EngineId = EngineId.vychozi,
     val bestMove: Move? = null,
     /**
      * Zapis [bestMove] v SAN, kdyz ho motor umi. Null znamena, ze si dlazdice

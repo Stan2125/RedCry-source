@@ -2,6 +2,7 @@ package cz.redcry.chess.texty
 
 import cz.redcry.chess.model.Side
 import cz.redcry.chess.ui.PolozkaHry
+import cz.redcry.chess.ui.Predvolba
 
 // Anglicke texty aplikace (krok J2). Poradi a skupiny jako v [TextyCz],
 // kde je u kazdeho textu, kde se ukazuje. Americky pravopis (Analyze,
@@ -41,6 +42,11 @@ object TextyEn : Texty {
     override val dobiha = "Finishing…"
     override val hrajNejlepsi = "Play best"
     override fun hrajNejlepsiSekundy(sekund: Int) = "Play best (" + sekund + " s)"
+    override val pocitac = "Computer"
+    override val cernymi = "black"
+    override val bilymi = "white"
+    override val pocitacHrajeCernymi = "Computer plays black"
+    override val pocitacHrajeBilymi = "Computer plays white"
     override val nejlepsiTah = "Best move"
     override val aktualniTah = "Last move"
     override val hloubka = "Depth"
@@ -48,6 +54,7 @@ object TextyEn : Texty {
 
     // --- Hlavni obrazovka: ovladani motoru ----------------------------------
 
+    override val souper = "Opponent"
     override val engine = "Engine"
     override val plnaSila = "Full strength"
     override val silaElo = "Elo strength"
@@ -129,6 +136,29 @@ object TextyEn : Texty {
     override val eloUdajAutoru = "per Stockfish authors"
     override val eloNemereno = "not measured"
 
+    // --- Okno Soupeř (krok U19/A) -------------------------------------------
+
+    override val predefinovanaObtiznost = "Difficulty presets"
+    override fun nazevPredvolby(predvolba: Predvolba) = when (predvolba) {
+        Predvolba.UPLNY_ZACATECNIK -> "Complete beginner"
+        Predvolba.ZACATECNIK -> "Beginner"
+        Predvolba.HOSPODSKY_HRAC -> "Casual player"
+        Predvolba.KLUBOVY_HRAC -> "Club player"
+        Predvolba.SILNY_KLUBOVY_HRAC -> "Strong club player"
+        Predvolba.MISTR -> "Master"
+        Predvolba.PLNA_SILA -> plnaSila
+    }
+    override val bezOmezeni = "No limit"
+    override val vlastniNastaveni = "Custom settings"
+    override fun popisPredvolby(predvolba: Predvolba) = when {
+        predvolba.elo != null -> predvolba.motor.label + ", Elo " + predvolba.elo
+        predvolba.motor.minElo != null -> predvolba.motor.label + ", no limit"
+        else -> predvolba.motor.label + ", depth " + predvolba.hloubka
+    }
+    override val eloNemerenoDlazdice = "Elo not measured"
+    override fun eloPodleNastaveni(min: Int, max: Int) = "Elo $min–$max as set"
+    override val poznamkaSouper = "Engine Elo without a strength limit applies to 5 s per move."
+
     // --- Okno Analyza partie a pruh analyzy ---------------------------------
 
     override val analyzaPartie = "Game analysis"
@@ -209,6 +239,7 @@ object TextyEn : Texty {
         "Searching from an earlier position — a different move will discard later moves."
     override val knihovnaZapnuta = "Opening book on."
     override val knihovnaVypnuta = "Opening book off."
+    override val pocitacUzNehrajeSam = "The computer no longer plays on its own."
     override val knihovnaChyba = "Could not load the opening book."
     override fun nizsiHloubkaNejde(min: Int) = "Depth can't be lower than " + min + "."
     override fun umiNejvysHloubku(motor: String, max: Int) = motor + " supports depth up to " + max + "."

@@ -81,21 +81,36 @@ fun ctiZadani(text: String, min: Int, max: Int): Zadani {
  * test: prepnuti motoru ve ViewModelu vyrabi skutecny motor pres
  * EngineFactory a v testu by spadlo na UnsatisfiedLinkError. "Kazdy motor si
  * drzi svoje hodnoty pres prepnuti a zpatky" se tedy da overit jedine tady.
+ *
+ * Krok U19/A: vyber motoru v okne Soupeř hodnoty motoru vraci na vychozi
+ * ([obnovVychozi]); trida si je po motorech drzi dal.
  */
 class NastaveniMotoru {
 
     // Vychozi hodnoty se orezou do mezi motoru, takze i motor s uzkym
     // rozsahem dostane platnou.
     private val hodnoty: MutableMap<EngineId, MezeHledani> =
-        EngineId.entries.associateWith {
-            MezeHledani(
-                maxHloubka = it.vychoziHloubka.coerceIn(it.minHloubka, it.maxHloubka),
-                maxSekund = it.vychoziSekundy
-                    .coerceIn(EngineId.MIN_SEKUND, EngineId.MAX_SEKUND),
-            )
-        }.toMutableMap()
+        EngineId.entries.associateWith { vychozi(it) }.toMutableMap()
+
+    private fun vychozi(id: EngineId) = MezeHledani(
+        maxHloubka = id.vychoziHloubka.coerceIn(id.minHloubka, id.maxHloubka),
+        maxSekund = id.vychoziSekundy
+            .coerceIn(EngineId.MIN_SEKUND, EngineId.MAX_SEKUND),
+    )
 
     operator fun get(id: EngineId): MezeHledani = hodnoty.getValue(id)
+
+    /**
+     * Krok U19/A: meze motoru zpatky na vychozi, jako po startu aplikace
+     * (vychozi hloubka, vychozi sekundy, plna sila). Posledni Elo
+     * ([eloPriOslabeni]) se NEMAZE - po vypnuti Plne sily se vrati dal.
+     * Vola ji vyber motoru v okne Soupeř.
+     */
+    fun obnovVychozi(id: EngineId): MezeHledani {
+        val nove = vychozi(id)
+        hodnoty[id] = nove
+        return nove
+    }
 
     /**
      * Posune max hloubku motoru o [delta] a vrati novou hodnotu, orezanou do

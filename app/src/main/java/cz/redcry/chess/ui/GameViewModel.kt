@@ -198,6 +198,8 @@ class GameViewModel(
             elo = meze.elo,
             rozsahElo = rozsahElo(vybranyMotor),
             eloOslabeni = nastaveni.eloPriOslabeni(vybranyMotor),
+            eloOslabeniStockfishe = nastaveni.eloPriOslabeni(EngineId.STOCKFISH),
+            motor = vybranyMotor,
             prvniJeCerny = cerny,
             cisloPrvnihoTahu = cislo,
         )
@@ -453,14 +455,43 @@ class GameViewModel(
             lzeObnovit = zaznam.tahOdboceni() != null,
             zahajeni = zahajeni(),
         )
+        // Krok U20/A: tah z desky, i promena po vyberu figury (jde sem
+        // z onPromenaVybrana).
+        pocitacTahneSam()
     }
 
     /**
-     * Tlacitko Premyslej: v KLIDu spusti hledani. Za hledani ho obrazovka
-     * nahradi fialovym Hraj nejlepsi, takze sem stisk nedojde; kdyby dosel,
-     * jen se to rekne - zastavit a tah zahodit od kroku 18 nejde.
+     * Tlacitko Premyslej, stisk uzivatelem. Krok U21/B: kdyz je zapnuty
+     * rezim "pocitac hraje sam" a na tahu je strana cloveka, rezim se vypne
+     * (s hlaskou) a pak se premysli jako vzdycky - pocitac zahraje jen tah
+     * za cloveka a sam neodpovi. Na tahu barvy pocitace (napr. po ‹) rezim
+     * zustava. Vypina se jen tehdy, kdyz hledani opravdu zacne: v KLIDu,
+     * v pozici bez konce partie a s motorem na pozici z historie; jinak by
+     * [premyslej] stisk odmitl a rezim by zmizel pro nic.
+     *
+     * Automaticke spusteni ([pocitacTahneSam]) jde rovnou do [premyslej],
+     * rezim tedy nikdy nevypina.
      */
     fun onThinkClick() {
+        val s = _state.value
+        val rezim = s.pocitacHraje
+        if (rezim != null && rezim != s.position.sideToMove &&
+            s.stavHledani == StavHledani.KLID && s.konecPartie == null && cekaniNaPozici == null
+        ) {
+            _state.value = s.copy(pocitacHraje = null)
+            notify(texty.pocitacUzNehrajeSam)
+        }
+        premyslej()
+    }
+
+    /**
+     * Premyslej bez ohledu na rezim (krok U21/B vytazeno z [onThinkClick]):
+     * v KLIDu spusti hledani. Za hledani obrazovka misto tlacitka ukazuje
+     * fialove Hraj nejlepsi, takze sem stisk nedojde; kdyby dosel, jen se to
+     * rekne - zastavit a tah zahodit od kroku 18 nejde. Vola ji tlacitko
+     * pres [onThinkClick] a pocitac v rezimu pres [pocitacTahneSam].
+     */
+    private fun premyslej() {
         when (stavHledani) {
             StavHledani.DOBIHA_ZAHRAT -> {
                 notify(texty.hledaniDobiha)
@@ -520,7 +551,7 @@ class GameViewModel(
      * Premyslej v pozici z knihovny zahajeni (krok K1/B): tah se vybere
      * nahodne podle vah a zahraje stejnou cestou jako tah motoru
      * ([zahrajTahMotoru]), bez hledani a bez go(). Vola se az za strazemi
-     * [onThinkClick]. Analyza knihovnu nepouziva.
+     * [premyslej]. Analyza knihovnu nepouziva.
      *
      * True = tah z knihovny je zahrany. False = knihovna vypnuta, jeste
      * nenactena, pozice v ni neni, nebo motor tah odmitl (nemelo by
@@ -540,7 +571,53 @@ class GameViewModel(
         val zeStarsiPozice = zaznam.index != zaznam.history.size - 1 && !zaznam.jeDalsiVZaznamu(tah)
         if (!zahrajTahMotoru(tah, zKnihy = true)) return false
         if (zeStarsiPozice) notify(texty.starsiPozice)
+        // Krok U20/A: tah z knihovny je novy tah. Az na konci, po hlasce;
+        // premyslej, ktera sem vola, hned potom skonci.
+        pocitacTahneSam()
         return true
+    }
+
+    // --- Pocitac hraje sam (krok U20/A) --------------------------------------
+    //
+    // Rezim je GameUiState.pocitacHraje. Pocitac zacne sam jen ve trech
+    // situacich: po nove zahranem tahu (play, tah motoru, tah z knihovny),
+    // po potvrzene nove partii a po zapnuti vypinace. Ne po listovani, ⟳,
+    // nacteni partie, zmene soupere ani analyze. Rozhoduje pocitacMaTahnout,
+    // spousti se presne jako Premyslej (premyslej i se strazemi a
+    // hlaskami); kdyz ho premyslej odmitne, nic dalsiho se nedeje. Od
+    // U21/B jde automaticke spusteni mimo onThinkClick, ktery na tahu
+    // cloveka rezim vypina.
+
+    /**
+     * Vypinac "Pocitac cernymi" / "Pocitac bilymi". Klepnuti na vypnuty ho
+     * zapne (a druhy tim vypne), na zapnuty ho vypne. Kdyz je pri zapnuti
+     * barva pocitace na tahu, rovnou premysli - je to vyslovna volba
+     * uzivatele, takze i ve starsi pozici. Vypnuti hledani, ktere uz bezi,
+     * nezastavuje.
+     *
+     * Krok U20/B: otoceni desky vypinace nemeni (v U20/A ji zapnuti otacelo
+     * lidskou stranou dolu). Otaci se jen rucne, Otocit desku v menu Hra.
+     */
+    fun onPocitacHraje(barva: Side) {
+        val s = _state.value
+        if (s.pocitacHraje == barva) {
+            _state.value = s.copy(pocitacHraje = null)
+            return
+        }
+        _state.value = s.copy(pocitacHraje = barva)
+        pocitacTahneSam()
+    }
+
+    /**
+     * Spusti Premyslej, kdyz to [pocitacMaTahnout] dovoli. Vnitrni cestou
+     * [premyslej], ne [onThinkClick] - ten je jen pro stisk uzivatelem
+     * (krok U21/B).
+     */
+    private fun pocitacTahneSam() {
+        val s = _state.value
+        if (pocitacMaTahnout(s.pocitacHraje, s.position.sideToMove, s.konecPartie, s.stavHledani)) {
+            premyslej()
+        }
     }
 
     /** Polozka menu Hra "Knihovna zahajeni" (krok K1/B): prepne a rekne to. */
@@ -623,7 +700,13 @@ class GameViewModel(
             )
             return
         }
-        if (!zahrajTahMotoru(move, zKnihy = false)) notify(texty.engineVratilNeplatnyTah)
+        if (!zahrajTahMotoru(move, zKnihy = false)) {
+            notify(texty.engineVratilNeplatnyTah)
+            return
+        }
+        // Krok U20/A: stav uz je KLID (nahore), takze pocitac odpovi i na
+        // tah, ktery za cloveka zahralo Premyslet.
+        pocitacTahneSam()
     }
 
     /**
@@ -666,6 +749,8 @@ class GameViewModel(
         if (zaneprazdneno()) return
         if (nacitaSe()) return
         novaPartie()
+        // Krok U20/A: pocitac bilymi zacne.
+        pocitacTahneSam()
     }
 
     /**
@@ -722,6 +807,8 @@ class GameViewModel(
         _state.value = GameUiState(
             position = Position.fromFen(engine.currentFen())!!,
             flipped = _state.value.flipped,
+            // Krok U20/A: rezim pocitace patri aplikaci, ne partii.
+            pocitacHraje = _state.value.pocitacHraje,
             engineName = vybranyMotor.label,
             rozsahHloubky = vybranyMotor.minHloubka..vybranyMotor.maxHloubka,
             maxHloubka = meze.maxHloubka,
@@ -729,6 +816,8 @@ class GameViewModel(
             elo = meze.elo,
             rozsahElo = rozsahElo(vybranyMotor),
             eloOslabeni = nastaveni.eloPriOslabeni(vybranyMotor),
+            eloOslabeniStockfishe = nastaveni.eloPriOslabeni(EngineId.STOCKFISH),
+            motor = vybranyMotor,
             prvniJeCerny = cerny,
             cisloPrvnihoTahu = cislo,
             konecPartie = konecNaDesce(),
@@ -780,6 +869,93 @@ class GameViewModel(
             return
         }
         prepniMotor(id, StavHledani.KLID)?.let { notify(it) }
+    }
+
+    // --- Okno Soupeř (kroky U19/A a U19/B) -----------------------------------
+    //
+    // Od U19/B se kazda volba v okne provede a okno se zavre (zavira
+    // GameScreen). Dokud je okno otevrene, nic se nemeni, takze zavreni bez
+    // volby (Zrušit, zpet, klepnuti vedle) nic nevraci.
+
+    /**
+     * Klepnuti na dlazdici motoru v okne Soupeř: motor ve vychozim nastaveni
+     * jako po startu aplikace (vychozi hloubka a sekundy, plna sila). Plati
+     * i pro uz vybrany motor - ten se neprepina, jen se mu vrati vychozi
+     * nastaveni. Zamerna zmena proti [onEngineSelected], kde si motor drzi
+     * svoje hodnoty (docs/POZNAMKY-UI.md, U19/A).
+     */
+    fun onVyberMotoru(id: EngineId) {
+        nastavSoupere(id, hloubka = null, elo = null)
+    }
+
+    /** Klepnuti na predvolbu: totez co na jeji motor, pak jeji hloubka a Elo. */
+    fun onPredvolba(predvolba: Predvolba) {
+        nastavSoupere(predvolba.motor, predvolba.hloubka, predvolba.elo)
+    }
+
+    /**
+     * Krok U19/B: potvrzene zadani Elo z dlazdice Stockfishe (po vypnuti
+     * Plne sily nebo klepnuti na pole Elo). Meze vzdy Stockfishe, i kdyz je
+     * vybrany jiny motor. U vybraneho Stockfishe se zmeni jen Elo (hloubka
+     * a sekundy zustanou, [MezeASila.onEloZadane]); jinak se vybere Stockfish
+     * ve vychozim nastaveni s timto Elo ([nastavSoupere]).
+     *
+     * Vrati true, kdyz se Elo nastavilo - okno Soupeř se pak zavre.
+     * Prazdne pole, necislo (s hlaskou) a straze vrati false a nic nemeni.
+     */
+    fun onEloStockfishe(text: String): Boolean {
+        val sf = EngineId.STOCKFISH
+        if (vybranyMotor == sf) return mezeASila.onEloZadane(text)
+        if (zaneprazdneno()) return false
+        val min = sf.minElo ?: return false
+        val max = sf.maxElo ?: return false
+        return when (val z = ctiZadani(text, min, max)) {
+            Zadani.Prazdne -> false
+            Zadani.NeniCislo -> {
+                notify(texty.neniCislo(text))
+                false
+            }
+            is Zadani.Hodnota -> {
+                if (!nastavSoupere(sf, hloubka = null, elo = z.hodnota)) return false
+                if (z.orezano) notify(texty.umiEloNastaveno(sf.label, min, max, z.hodnota))
+                true
+            }
+        }
+    }
+
+    /**
+     * Spolecne jadro okna Soupeř. Straze jako [onEngineSelected] (hledani,
+     * nedostupny motor), pak se nastaveni ciloveho motoru zapise do
+     * [nastaveni] DRIV, nez se motor prepne - stav i motor ([MezeASila.posliSilu])
+     * tak dostanou uz nove hodnoty. [hloubka] null = vychozi, [elo] null =
+     * plna sila. Prepina se jen cestou [prepniMotor] (hlaska MotorUzBezi).
+     *
+     * Vrati false, kdyz volbu odmitla straz (nic se nezmenilo), jinak true -
+     * i kdyz se motor nepodarilo zalozit a vratil se predchozi (s hlaskou).
+     */
+    private fun nastavSoupere(id: EngineId, hloubka: Int?, elo: Int?): Boolean {
+        if (zaneprazdneno()) return false
+        if (!id.dostupny) {
+            notify(texty.motorNeniKDispozici(id.label))
+            return false
+        }
+        nastaveni.obnovVychozi(id)
+        if (hloubka != null) nastaveni.nastavHloubku(id, hloubka)
+        if (elo != null) nastaveni.nastavElo(id, elo)
+        if (id != vybranyMotor) {
+            prepniMotor(id, StavHledani.KLID)?.let { notify(it) }
+            return true
+        }
+        val meze = nastaveni[id]
+        _state.value = _state.value.copy(
+            maxHloubka = meze.maxHloubka,
+            maxSekund = meze.maxSekund,
+            elo = meze.elo,
+            eloOslabeni = nastaveni.eloPriOslabeni(id),
+            eloOslabeniStockfishe = nastaveni.eloPriOslabeni(EngineId.STOCKFISH),
+        )
+        mezeASila.posliSilu()
+        return true
     }
 
     /**
@@ -885,6 +1061,8 @@ class GameViewModel(
             elo = meze.elo,
             rozsahElo = rozsahElo(id),
             eloOslabeni = nastaveni.eloPriOslabeni(id),
+            eloOslabeniStockfishe = nastaveni.eloPriOslabeni(EngineId.STOCKFISH),
+            motor = id,
             // Historie se prepnutim nemeni, nazev tedy taky ne - jen pro
             // jistotu, ze se se stavem nerozejde (krok K1/B).
             zahajeni = zahajeni(),
