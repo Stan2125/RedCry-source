@@ -303,6 +303,24 @@ class GameViewModel(
         zKnihy = false,
     )
 
+    // --- Animace tahu (krok U22/C) -------------------------------------------
+
+    /** Poradi kroku desky; roste po celou dobu zivota ViewModelu. */
+    private var poradiKroku = 0L
+
+    /** Tah, ktery vedl do pozice `history[index]`; null na zacatku. */
+    private fun tahDo(index: Int): Move? = zaznam.tahy.getOrNull(index - 1)
+
+    /**
+     * Stav s krokem desky z dnesni [GameUiState.position] do [po] - deska
+     * ho animuje. Volat jen u zmeny o jeden tah (tah z desky, tah motoru,
+     * ‹ ›) a PRED nastavenim [GameUiState.position] na [po]. [po] musi byt
+     * tytez objekt, ktery pak pujde do stavu (deska porovnava identitou).
+     */
+    private fun GameUiState.sKrokem(po: Position, tahPo: Move?): GameUiState = copy(
+        krokyDesky = (krokyDesky + KrokDesky(++poradiKroku, position, po, tahPo)).takeLast(KROKU_VE_STAVU),
+    )
+
     /** Zkratka - autoritativni je [GameUiState.stavHledani], jinde nezije. */
     private val stavHledani: StavHledani get() = _state.value.stavHledani
 
@@ -440,8 +458,10 @@ class GameViewModel(
         // Krok U12/D: hodnoceni patrilo pozici pred tahem, pro novou by
         // lhalo. Po tahu motoru (onSearchFinished) zustava - tam patri
         // k hledani, ktere tah vybralo.
-        _state.value = _state.value.bezHledani().copy(
-            position = Position.fromFen(fen)!!,
+        val po = Position.fromFen(fen)!!
+        _state.value = _state.value.bezHledani().sKrokem(po, move).copy(
+            position = po,
+            posledniTah = move,
             selected = null,
             targets = emptyList(),
             // Dlazdice ukazuje POSLEDNI zahrany tah, at ho zahral kdokoli.
@@ -729,8 +749,10 @@ class GameViewModel(
         } else {
             s
         }
-        _state.value = zaklad.copy(
-            position = Position.fromFen(fen)!!,
+        val po = Position.fromFen(fen)!!
+        _state.value = zaklad.sKrokem(po, move).copy(
+            position = po,
+            posledniTah = move,
             bestMove = move,
             bestMoveSan = san,
             historyIndex = zaznam.index,
@@ -1110,6 +1132,7 @@ class GameViewModel(
         if (zaAnalyzy) obnovDeskuPoAnalyze()
     }
 
+    // Krok U22/C: ‹ › a klepnuti v zaznamu se animuji, kdyz jdou o jeden tah.
     fun onStepBack() = stepTo(zaznam.index - 1)
 
     fun onStepForward() = stepTo(zaznam.index + 1)
@@ -1120,7 +1143,8 @@ class GameViewModel(
      */
     fun skocNaTah(historyIndex: Int) = stepTo(historyIndex)
 
-    private fun stepTo(index: Int) {
+    /** [animovat] false: nikdy neanimovat (nacteni partie skace na zacatek). */
+    private fun stepTo(index: Int, animovat: Boolean = true) {
         // Listovani za behu hledani se odmitne, misto aby se hledani zastavilo.
         // Drivejsi engine.stop() tady budil dojem, ze tahle funkce bezici
         // hledani osetri - neosetri, stop() je asynchronni.
@@ -1147,11 +1171,15 @@ class GameViewModel(
             notify(texty.poziciNesloNastavit)
             return
         }
+        val oJedenTah = animovat && kotlin.math.abs(index - zaznam.index) == 1
         zaznam.index = index
+        val po = Position.fromFen(fen)!!
+        val s = _state.value.bezHledani()
         // Krok U12/D: hodnoceni z hledani patri jine pozici nez te, na
         // kterou se ted skace.
-        _state.value = _state.value.bezHledani().copy(
-            position = Position.fromFen(fen)!!,
+        _state.value = (if (oJedenTah) s.sKrokem(po, tahDo(index)) else s).copy(
+            position = po,
+            posledniTah = tahDo(index),
             selected = null,
             targets = emptyList(),
             cekaNaPromenu = null,
@@ -1231,6 +1259,7 @@ class GameViewModel(
         _state.value = _state.value.bezHledani().copy(
             lzeObnovit = false,
             position = Position.fromFen(zaznam.history[zaznam.index])!!,
+            posledniTah = tahDo(zaznam.index),
             selected = null,
             targets = emptyList(),
             stavHledani = StavHledani.KLID,
@@ -1249,7 +1278,8 @@ class GameViewModel(
         // Nactena partie stoji na ZACATKU - kdo si ji nacetl, chce si ji
         // projit, ne koukat na koncovku. stepTo() to umi cele: nastavi pozici
         // enginu i stav a nic neoreze, takze se tu nic noveho nepocita.
-        stepTo(0)
+        // Krok U22/C: bez animace, i kdyz ma partie jediny tah.
+        stepTo(0, animovat = false)
         chyba?.let { notify(it) }
         return chyba == null
     }
@@ -1309,6 +1339,7 @@ class GameViewModel(
         val (cerny, cislo) = cislovani(zaznam.history[0])
         _state.value = _state.value.bezHledani().copy(
             position = Position.fromFen(normalized)!!,
+            posledniTah = null,
             selected = null,
             targets = emptyList(),
             cekaNaPromenu = null,
@@ -1350,6 +1381,7 @@ class GameViewModel(
         // Krok U12/D: jako v stepTo, hodnoceni plati pro jinou pozici.
         _state.value = _state.value.bezHledani().copy(
             position = Position.fromFen(zaznam.history[index])!!,
+            posledniTah = tahDo(index),
             selected = null,
             targets = emptyList(),
             cekaNaPromenu = null,
@@ -1436,6 +1468,7 @@ class GameViewModel(
             // PRED go: zive skore (PrubehHledani.skoreNaBileho) se pocita ze state.position.
             _state.value = _state.value.copy(
                 position = Position.fromFen(zaznam.history[p])!!,
+                posledniTah = tahDo(p),
                 konecPartie = konecNaDesce(p),
                 bestMove = null,
                 bestMoveSan = null,
@@ -1465,6 +1498,7 @@ class GameViewModel(
             stavHledani = StavHledani.KLID,
             analyza = null,
             position = Position.fromFen(zaznam.history[zaznam.index])!!,
+            posledniTah = tahDo(zaznam.index),
             selected = null,
             targets = emptyList(),
             bestMove = null,

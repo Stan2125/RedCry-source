@@ -1,5 +1,14 @@
 package cz.redcry.chess.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import cz.redcry.chess.model.Move
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -35,9 +44,17 @@ private val WhiteFill = Color(0xFFFFFFFF)
 private val BlackFill = Color(0xFF141414)
 private val TargetDot = Color(0x4D000000)
 
+/** Krok U22/C: podbarveni obou poli posledniho tahu (zelenozluta, pruhledna). */
+private val PosledniTahBarva = Color(0x699BC700)
+
 /**
  * Cela deska je jedno platno, ne 64 komponent. Prekresluje se jen pri zmene
  * stavu; blikani kurzoru bezi jako animace pruhlednosti a nesaha na zbytek.
+ *
+ * Krok U22/C: [posledniTah] podbarvi pole odkud a kam (pres texturu, pod
+ * figuru). [krokyDesky] jsou zmeny o jeden tah, ktere ma deska animovat
+ * (rozhoduje ViewModel); jina zmena [position] je skok. Animace je jen
+ * vizualni: klepnuti plati pro [position], at animace bezi nebo ne.
  */
 @Composable
 fun BoardCanvas(
@@ -47,6 +64,8 @@ fun BoardCanvas(
     flipped: Boolean,
     onSquareClick: (Square) -> Unit,
     modifier: Modifier = Modifier,
+    posledniTah: Move? = null,
+    krokyDesky: List<KrokDesky> = emptyList(),
 ) {
     val light = ImageBitmap.imageResource(R.drawable.wood_light)
     val dark = ImageBitmap.imageResource(R.drawable.wood_dark)
@@ -70,6 +89,30 @@ fun BoardCanvas(
 
     val targetSet = remember(targets) { targets.toHashSet() }
 
+    // --- Animace tahu (krok U22/C) ---
+    // Fronta je obycejny objekt, ne stav Compose: meni se tady pri zmene
+    // pozice (rozhodnuti musi padnout uz v teto kompozici, jinak by se na
+    // jeden snimek ukazala nova pozice) a v korutine po dobehnuti animace,
+    // ktera pak prekresleni vyzada pres [dobehlo].
+    val fronta = remember { FrontaDesky(position, krokyDesky) }
+    var dobehlo by remember { mutableIntStateOf(0) }
+    // [prijmi] se stejnou pozici a kroky nic nemeni, takze klic [dobehlo]
+    // jen precte novy zacatek fronty.
+    val bezi = remember(position, krokyDesky, dobehlo) {
+        fronta.prijmi(position, krokyDesky)
+        fronta.bezi
+    }
+    // Pro kazdy krok vlastni Animatable od nuly: navazujici krok se tak
+    // nikdy nevykresli s prubehem predchoziho.
+    val prubeh = remember(bezi) { Animatable(0f) }
+    val pohyby = remember(bezi) { bezi?.let { pohybyMeziPozicemi(it.pred, it.po) }.orEmpty() }
+    LaunchedEffect(bezi) {
+        if (bezi == null) return@LaunchedEffect
+        prubeh.animateTo(1f, tween(ANIMACE_TAHU_MS, easing = FastOutSlowInEasing))
+        fronta.dokonceno(bezi)
+        dobehlo++
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -85,6 +128,18 @@ fun BoardCanvas(
             }
     ) {
         val cell = size.width / 8f
+        fun vizualni(sq: Square) = if (flipped) 63 - sq else sq
+        fun xPole(sq: Square) = (vizualni(sq) % 8) * cell
+        fun yPole(sq: Square) = (vizualni(sq) / 8) * cell
+
+        // Za animace se kresli stara pozice bez figur, ktere jedou, plus
+        // figury objevene bez paru (tah zpet pres braní); brana figura
+        // stoji, dokud tahnouci nedosedne. Bez animace pozice ze stavu.
+        val zaklad = bezi?.pred ?: position
+        val jedou = pohyby.filter { it.z != null && it.na != null }
+        val zdroje = jedou.mapNotNull { it.z }.toHashSet()
+        val objevene = pohyby.filter { it.z == null }.associate { it.na!! to it.figura }
+        val zvyraznit = if (bezi != null) bezi.tahPo else posledniTah
 
         for (visual in 0 until 64) {
             val square = if (flipped) 63 - visual else visual
@@ -101,27 +156,44 @@ fun BoardCanvas(
                 filterQuality = FilterQuality.Low,
             )
 
-            position[square]?.let { piece ->
-                drawPiece(piece.type, piece.side, x = x, y = y, cell = cell)
+            if (zvyraznit != null && (square == zvyraznit.from || square == zvyraznit.to)) {
+                drawRect(color = PosledniTahBarva, topLeft = Offset(x, y), size = Size(cell, cell))
             }
 
-            if (square in targetSet) {
-                drawCircle(
-                    color = TargetDot,
-                    radius = cell * 0.14f,
-                    center = androidx.compose.ui.geometry.Offset(x + cell / 2f, y + cell / 2f),
-                )
-            }
+            val piece = if (square in zdroje) null else objevene[square] ?: zaklad[square]
+            piece?.let { drawPiece(it.type, it.side, x = x, y = y, cell = cell) }
+        }
+
+        // Tahnouci figury nad ostatnimi (pri rosade kral i vez).
+        val t = prubeh.value
+        for (p in jedou) {
+            val z = p.z!!
+            val na = p.na!!
+            drawPiece(
+                p.figura.type,
+                p.figura.side,
+                x = xPole(z) + (xPole(na) - xPole(z)) * t,
+                y = yPole(z) + (yPole(na) - yPole(z)) * t,
+                cell = cell,
+            )
+        }
+
+        // Tecky cilu a kurzor nad vsim.
+        for (square in targetSet) {
+            drawCircle(
+                color = TargetDot,
+                radius = cell * 0.14f,
+                center = Offset(xPole(square) + cell / 2f, yPole(square) + cell / 2f),
+            )
         }
 
         selected?.let { sq ->
-            val visual = if (flipped) 63 - sq else sq
             val stroke = cell * 0.08f
-            translate(left = (visual % 8) * cell, top = (visual / 8) * cell) {
+            translate(left = xPole(sq), top = yPole(sq)) {
                 drawRect(
                     color = CursorColor.copy(alpha = cursorAlpha),
-                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
-                    size = androidx.compose.ui.geometry.Size(cell - stroke, cell - stroke),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(cell - stroke, cell - stroke),
                     style = Stroke(width = stroke),
                 )
             }
@@ -147,7 +219,7 @@ internal fun DrawScope.drawPiece(
     val outline = if (side == Side.WHITE) BlackFill else WhiteFill
     val factor = cell / PieceShapes.VIEWPORT
     translate(left = x, top = y) {
-        scale(scaleX = factor, scaleY = factor, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+        scale(scaleX = factor, scaleY = factor, pivot = Offset.Zero) {
             drawPath(path = path, color = fill)
             drawPath(path = path, color = outline, style = Stroke(width = 1.2f))
         }

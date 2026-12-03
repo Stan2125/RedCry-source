@@ -193,7 +193,6 @@ object TextyCz : Texty {
     override val predefinovanaObtiznost = "Předdefinovaná obtížnost"
     /** Nazev predvolby: radek v okne a druhy radek bloku Soupeř. */
     override fun nazevPredvolby(predvolba: Predvolba) = when (predvolba) {
-        Predvolba.UPLNY_ZACATECNIK -> "Úplný začátečník"
         Predvolba.ZACATECNIK -> "Začátečník"
         Predvolba.HOSPODSKY_HRAC -> "Hospodský hráč"
         Predvolba.KLUBOVY_HRAC -> "Klubový hráč"

@@ -14,6 +14,19 @@ import cz.redcry.chess.model.Square
 data class GameUiState(
     val position: Position,
     val selected: Square? = null,
+    /**
+     * Krok U22/C: tah, ktery vedl do [position] - deska podbarvi jeho obe
+     * pole. Plati i pri listovani; null na zacatku partie (i po FEN).
+     */
+    val posledniTah: Move? = null,
+    /**
+     * Krok U22/C: posledni zmeny pozice o jeden tah, ktere ma deska
+     * animovat (nejvys [KROKU_VE_STAVU], nejnovejsi posledni). Kdy animovat,
+     * rozhoduje jen ViewModel: zmena [position] bez noveho kroku je skok.
+     * Dva kroky kvuli tahu z knihovny hned po tahu cloveka - StateFlow
+     * mezistav spolkne, viz [FrontaDesky].
+     */
+    val krokyDesky: List<KrokDesky> = emptyList(),
     val targets: List<Square> = emptyList(),
     val flipped: Boolean = false,
     /**

@@ -3,7 +3,9 @@ package cz.redcry.chess.ui
 import cz.redcry.chess.engine.EngineId
 import cz.redcry.chess.texty.Texty
 
-// Predefinovana obtiznost v okne Soupeř (krok U19/A).
+// Predefinovana obtiznost v okne Soupeř (krok U19/A). Od U22/B sest stupnu
+// podle orientacniho mereni v docs/MERENI-ELO.md: Zacatecnik je LightRed
+// hloubka 1, Hospodsky hrac LightRed 2026 hloubka 1 (driv Stockfish 1320).
 
 /**
  * Predvolba soupere: motor, max hloubka a Elo (null = plna sila). Max sekund
@@ -13,9 +15,8 @@ import cz.redcry.chess.texty.Texty
  * Poradi je poradi radku v okne, od nejslabsi.
  */
 enum class Predvolba(val motor: EngineId, val hloubka: Int, val elo: Int?) {
-    UPLNY_ZACATECNIK(EngineId.LIGHT_RED_2026, 1, null),
-    ZACATECNIK(EngineId.LIGHT_RED_2026, 2, null),
-    HOSPODSKY_HRAC(EngineId.STOCKFISH, EngineId.STOCKFISH.vychoziHloubka, 1320),
+    ZACATECNIK(EngineId.LIGHT_RED, 1, null),
+    HOSPODSKY_HRAC(EngineId.LIGHT_RED_2026, 1, null),
     KLUBOVY_HRAC(EngineId.STOCKFISH, EngineId.STOCKFISH.vychoziHloubka, 1700),
     SILNY_KLUBOVY_HRAC(EngineId.STOCKFISH, EngineId.STOCKFISH.vychoziHloubka, 2100),
     MISTR(EngineId.STOCKFISH, EngineId.STOCKFISH.vychoziHloubka, 2500),

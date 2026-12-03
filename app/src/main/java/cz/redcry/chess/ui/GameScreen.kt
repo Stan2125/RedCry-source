@@ -292,6 +292,8 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                     targets = state.targets,
                     flipped = state.flipped,
                     onSquareClick = viewModel::onSquareClick,
+                    posledniTah = state.posledniTah,
+                    krokyDesky = state.krokyDesky,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .size(n.deska)

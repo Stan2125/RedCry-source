@@ -43,8 +43,9 @@ import cz.redcry.chess.model.PieceType
 import cz.redcry.chess.model.Side
 import cz.redcry.chess.texty.LocalTexty
 
-// Krok U20/A: velke tlacitko v klidu rozdelene na tri dily -
-// [Přemýšlet] [Počítač černými] [Počítač bílými]. Viz docs/POZNAMKY-UI.md.
+// Krok U20/A: velke tlacitko v klidu rozdelene na tri dily. Od U22/A
+// [Počítač černými] [Počítač bílými] [Přemýšlet] - hlavni akce vpravo pod
+// palcem. Viz docs/POZNAMKY-UI.md.
 
 /** Velikost krale v dilech 2 a 3. */
 private val KRAL = 26.dp
@@ -82,8 +83,9 @@ internal fun meritkoPruhu(vejdeSe: (Float) -> Boolean): Float {
 /**
  * Pruh v klidu (StavHledani.KLID) na miste velkeho tlacitka: jeden celek ve
  * tvaru tlacitka (konce zaoblene na celou vysku), obrys 1 dp outline, tri
- * stejne siroke dily oddelene carou 1 dp. Dil 1 je Přemýšlet ve vyplni
- * tlacitka, dily 2 a 3 vypinace rezimu pocitace ([pocitacHraje]).
+ * stejne siroke dily oddelene carou 1 dp. Dily 1 a 2 jsou vypinace rezimu
+ * pocitace ([pocitacHraje]), dil 3 Přemýšlet ve vyplni tlacitka (U22/A;
+ * do U21 byl Přemýšlet vlevo). Poradi pro TalkBack je poradi v [Row].
  * [modifier] nese sirku a vysku dnesniho tlacitka.
  */
 @Composable
@@ -139,13 +141,36 @@ internal fun PruhPremyslej(
         }
 
         Row {
-            // Dil 1: Přemýšlet, vyplneny jako dnesni tlacitko v klidu.
+            // Dily 1 a 2: vypinace. Cara jen mezi dily, ne na zaoblenem kraji.
+            for ((barva, dolni, popis) in listOf(
+                Triple(Side.BLACK, texty.cernymi, texty.pocitacHrajeCernymi),
+                Triple(Side.WHITE, texty.bilymi, texty.pocitacHrajeBilymi),
+            )) {
+                Vypinac(
+                    barva = barva,
+                    dolni = dolni,
+                    popis = popis,
+                    zapnuto = pocitacHraje == barva,
+                    sirka = sirkaDilu,
+                    caraVlevo = barva == Side.WHITE,
+                    stylHorni = stylHorni(meritkoVypinacu),
+                    stylDolni = stylDolni(meritkoVypinacu),
+                    onKlepnuti = { onPocitacHraje(barva) },
+                )
+            }
+            // Dil 3: Přemýšlet, vyplneny jako dnesni tlacitko v klidu.
+            // Cara vlevo oddeluje od vypinace bílými (driv ji kreslil vypinac).
             val plne = ButtonDefaults.buttonColors()
+            val cara = barvy.outline
             Box(
                 modifier = Modifier
                     .width(sirkaDilu)
                     .fillMaxHeight()
                     .background(plne.containerColor)
+                    .drawBehind {
+                        val w = 1.dp.toPx()
+                        drawLine(cara, Offset(w / 2, 0f), Offset(w / 2, size.height), strokeWidth = w)
+                    }
                     .clickable(role = Role.Button, onClick = onPremyslet),
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,29 +182,15 @@ internal fun PruhPremyslej(
                     softWrap = false,
                 )
             }
-            for ((barva, dolni, popis) in listOf(
-                Triple(Side.BLACK, texty.cernymi, texty.pocitacHrajeCernymi),
-                Triple(Side.WHITE, texty.bilymi, texty.pocitacHrajeBilymi),
-            )) {
-                Vypinac(
-                    barva = barva,
-                    dolni = dolni,
-                    popis = popis,
-                    zapnuto = pocitacHraje == barva,
-                    sirka = sirkaDilu,
-                    stylHorni = stylHorni(meritkoVypinacu),
-                    stylDolni = stylDolni(meritkoVypinacu),
-                    onKlepnuti = { onPocitacHraje(barva) },
-                )
-            }
         }
     }
 }
 
 /**
- * Dil 2 nebo 3: kral v barve dilu a dva radky "Počítač" / "černými".
+ * Dil 1 nebo 2 (do U21 dil 2 nebo 3): kral v barve dilu a dva radky "Počítač" / "černými".
  * Vypnuty bez vyplne s textem primary, zapnuty podbarveny [PODBARVENI_ZAPNUTO]
- * (ve tmavem tematu primaryContainer) s textem onPrimaryContainer. Vlevo cara 1 dp outline - oddeleni dilu.
+ * (ve tmavem tematu primaryContainer) s textem onPrimaryContainer. S [caraVlevo]
+ * vlevo cara 1 dp outline - oddeleni dilu (prvni dil u zaobleneho kraje ji nema).
  */
 @Composable
 private fun Vypinac(
@@ -188,6 +199,7 @@ private fun Vypinac(
     popis: String,
     zapnuto: Boolean,
     sirka: Dp,
+    caraVlevo: Boolean,
     stylHorni: TextStyle,
     stylDolni: TextStyle,
     onKlepnuti: () -> Unit,
@@ -206,8 +218,10 @@ private fun Vypinac(
             .fillMaxHeight()
             .background(if (zapnuto) podbarveni else Color.Transparent)
             .drawBehind {
-                val w = 1.dp.toPx()
-                drawLine(cara, Offset(w / 2, 0f), Offset(w / 2, size.height), strokeWidth = w)
+                if (caraVlevo) {
+                    val w = 1.dp.toPx()
+                    drawLine(cara, Offset(w / 2, 0f), Offset(w / 2, size.height), strokeWidth = w)
+                }
             }
             .toggleable(value = zapnuto, role = Role.Switch, onValueChange = { onKlepnuti() })
             .semantics { contentDescription = popis }

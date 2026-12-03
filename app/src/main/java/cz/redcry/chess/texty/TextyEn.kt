@@ -140,7 +140,6 @@ object TextyEn : Texty {
 
     override val predefinovanaObtiznost = "Difficulty presets"
     override fun nazevPredvolby(predvolba: Predvolba) = when (predvolba) {
-        Predvolba.UPLNY_ZACATECNIK -> "Complete beginner"
         Predvolba.ZACATECNIK -> "Beginner"
         Predvolba.HOSPODSKY_HRAC -> "Casual player"
         Predvolba.KLUBOVY_HRAC -> "Club player"
