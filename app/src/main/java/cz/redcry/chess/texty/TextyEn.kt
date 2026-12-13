@@ -1,6 +1,7 @@
 package cz.redcry.chess.texty
 
 import cz.redcry.chess.model.Side
+import cz.redcry.chess.ui.BehHodin
 import cz.redcry.chess.ui.PolozkaHry
 import cz.redcry.chess.ui.Predvolba
 
@@ -68,6 +69,8 @@ object TextyEn : Texty {
         PolozkaHry.NOVA_PARTIE -> "New game…"
         PolozkaHry.OTOCIT -> "Flip board"
         PolozkaHry.KNIHOVNA -> "Opening book"
+        PolozkaHry.UKAZOVAT_HODNOTU -> "Show evaluation"
+        PolozkaHry.HODINY -> "Clock…"
         PolozkaHry.ANALYZA -> "Analyze game…"
         PolozkaHry.NACIST -> "Load game"
         PolozkaHry.ULOZIT -> "Save game"
@@ -239,6 +242,28 @@ object TextyEn : Texty {
     override val knihovnaZapnuta = "Opening book on."
     override val knihovnaVypnuta = "Opening book off."
     override val pocitacUzNehrajeSam = "The computer no longer plays on its own."
+    override fun vyprselCas(strana: Side) = (if (strana == Side.WHITE) "White" else "Black") + " ran out of time."
+    override val hodinyOdNovePartie = "The clock settings apply from the next game."
+    override val hodinyStoji = "The clock is paused. Tap the clock to resume."
+    override val pauzaHodinJenVKlidu = "The clock can only be paused while the engine is not thinking."
+    override val hodiny = "Clock"
+    override val hratSHodinami = "Play with a clock"
+    override val casNaPartii = "Time per game"
+    override val pridavekZaTah = "Increment per move"
+    override val poznamkaPridavku = "The increment is added after every move (Fischer clock)."
+    override val pouzit = "Apply"
+    override fun minut(minut: Int) = "" + minut + " min"
+
+    override fun popisHodin(strana: Side, minut: Int, sekund: Int, beh: BehHodin): String {
+        fun tvar(n: Int, slovo: String) = "" + n + " " + slovo + (if (n == 1) "" else "s")
+        val kdo = if (strana == Side.WHITE) "White's" else "Black's"
+        val stav = when (beh) {
+            BehHodin.BEZI -> "running"
+            BehHodin.STOJI -> "stopped"
+            BehHodin.VYPRSEL -> "out of time"
+        }
+        return kdo + " clock, " + tvar(minut, "minute") + " " + tvar(sekund, "second") + ", " + stav
+    }
     override val knihovnaChyba = "Could not load the opening book."
     override fun nizsiHloubkaNejde(min: Int) = "Depth can't be lower than " + min + "."
     override fun umiNejvysHloubku(motor: String, max: Int) = motor + " supports depth up to " + max + "."

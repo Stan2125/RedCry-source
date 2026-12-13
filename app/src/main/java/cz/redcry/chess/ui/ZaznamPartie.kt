@@ -36,10 +36,29 @@ class ZaznamPartie(
     private val _klice = ArrayList<String>()
     val klice: List<String> get() = _klice
 
+    /**
+     * Krok U24/A: stav hodin po tahu, ktery do pozice vedl - stejny index
+     * jako [history]. Null = partie bez hodin. Pri listovani hodiny stoji
+     * a ukazuji snimek zobrazene pozice, tah ze starsi pozice pokracuje
+     * ze snimku te pozice (GameViewModel.hodinyPoTahu).
+     */
+    private val _snimky = ArrayList<SnimekHodin?>()
+    val snimky: List<SnimekHodin?> get() = _snimky
+
     /** FEN pozice, na ktere motor PRAVE stoji, do historie i s klicem. */
-    private fun pridejPozici(fen: String) {
+    private fun pridejPozici(fen: String, snimek: SnimekHodin?) {
         _history.add(fen)
         _klice.add(klicPozice(fen))
+        _snimky.add(snimek)
+    }
+
+    /**
+     * Vsem pozicim stejny snimek (krok U24/A): hodiny nove partie, nactene
+     * partie nebo hodiny zapnute pred prvnim tahem - vsude plny cas
+     * a nespusteno.
+     */
+    fun nastavSnimky(snimek: SnimekHodin?) {
+        for (i in _snimky.indices) _snimky[i] = snimek
     }
 
     /**
@@ -79,6 +98,7 @@ class ZaznamPartie(
         val klice: List<String>,
         val sanHistory: List<String>,
         val tahy: List<Move>,
+        val snimky: List<SnimekHodin?>,
         val stavPoPoslednimTahu: String,
         /** Hlavicky PGN, jak prisly (u FEN prazdne). Bere z nich [GameViewModel.exportPgn]. */
         val tagy: Map<String, String>,
@@ -94,7 +114,7 @@ class ZaznamPartie(
     fun ulozReferenci(tagy: Map<String, String>) {
         reference = ReferencniPartie(
             _history.toList(), _klice.toList(), _sanHistory.toList(), _tahy.toList(),
-            stavPoPoslednimTahu, tagy.toMap(),
+            _snimky.toList(), stavPoPoslednimTahu, tagy.toMap(),
         )
     }
 
@@ -130,6 +150,8 @@ class ZaznamPartie(
         _sanHistory.addAll(ref.sanHistory)
         _tahy.clear()
         _tahy.addAll(ref.tahy)
+        _snimky.clear()
+        _snimky.addAll(ref.snimky)
         this.index = index
         stavPoPoslednimTahu = ref.stavPoPoslednimTahu
     }
@@ -147,12 +169,14 @@ class ZaznamPartie(
 
     /**
      * Zaznam od pozice [fen], na ktere motor PRAVE stoji: bez tahu, deska na
-     * zacatku, stav po poslednim tahu z motoru. Referenci nemeni.
+     * zacatku, stav po poslednim tahu z motoru. Referenci nemeni. Snimek
+     * hodin dava volajici az po zalozeni hodin ([nastavSnimky]).
      */
     fun zacni(fen: String) {
         _history.clear()
         _klice.clear()
-        pridejPozici(fen)
+        _snimky.clear()
+        pridejPozici(fen, null)
         _sanHistory.clear()
         _tahy.clear()
         index = 0
@@ -167,7 +191,7 @@ class ZaznamPartie(
      * `index`. Po navratu pak plati, ze `sanHistory[index - 1]`
      * je tah, ktery vedl do `history[index]`.
      */
-    fun pushHistory(fen: String, san: String, tah: Move) {
+    fun pushHistory(fen: String, san: String, tah: Move, snimek: SnimekHodin? = null) {
         // Krok U7/B: tentyz tah, ktery je v zaznamu dalsi, zaznam neurizne,
         // jen se po nem posune. Zbytek historie i klice zustanou, stejne tak
         // stavPoPoslednimTahu - konec zaznamu se nezmenil.
@@ -177,10 +201,11 @@ class ZaznamPartie(
         }
         while (_history.size > index + 1) _history.removeAt(_history.size - 1)
         while (_klice.size > index + 1) _klice.removeAt(_klice.size - 1)
+        while (_snimky.size > index + 1) _snimky.removeAt(_snimky.size - 1)
         while (_sanHistory.size > index) _sanHistory.removeAt(_sanHistory.size - 1)
         while (_tahy.size > index) _tahy.removeAt(_tahy.size - 1)
         // Volajici prave zahral tah (applyMove), motor tedy stoji na fen.
-        pridejPozici(fen)
+        pridejPozici(fen, snimek)
         _sanHistory.add(san)
         _tahy.add(tah)
         index = _history.size - 1

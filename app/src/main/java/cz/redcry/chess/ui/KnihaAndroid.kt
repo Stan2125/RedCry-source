@@ -32,7 +32,7 @@ internal fun nactiKnihuZAssets(assets: AssetManager): KnihaZahajeni {
 
 /**
  * Vyroba [GameViewModel] v aplikaci: s knihovnou zahajeni z assets a od
- * kroku J2 s pameti jazyka.
+ * kroku J2 s pameti jazyka, od U23 i ostatnich voleb.
  * Bez factory by viewModel() pouzil konstruktor bez argumentu, ktery
  * kontext aplikace nema.
  */
@@ -45,6 +45,8 @@ internal val GameViewModelFactory: ViewModelProvider.Factory = viewModelFactory 
             // Krok J2: pamet volby jazyka a jazyk telefonu pro prvni start.
             ulozisteJazyka = UlozisteJazykaAndroid(aplikace),
             jazykTelefonu = Locale.getDefault().language,
+            // Krok U23: pamet ostatnich voleb (Volby).
+            ulozisteVoleb = UlozisteVolebAndroid(aplikace),
         )
     }
 }

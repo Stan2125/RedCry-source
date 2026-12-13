@@ -81,10 +81,13 @@ internal fun ZaznamDialog(
     varianta: List<String>,
     predchoziVolba: PredchoziVolba?,
     skore: Int?,
+    /** Krok U23: false skryje hodnoceni, variantu a predchozi volbu ([vysledkyOknaI]). */
+    ukazovatHodnotu: Boolean,
     onSkok: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val texty = LocalTexty.current
+    val vysledky = vysledkyOknaI(hloubka, skore, varianta, predchoziVolba, ukazovatHodnotu, texty)
     // Radek, na kterem uzivatel prave stoji - jen kvuli odscrollovani.
     // Zvyraznuje se uz konkretni pultah, ne cely radek.
     val aktivniRadek = radky.indexOfFirst {
@@ -164,21 +167,24 @@ internal fun ZaznamDialog(
                         // --- vpravo hloubka, hodnoceni a varianta ---
                         Column(modifier = Modifier.weight(1f)) {
                             HloubkaAHodnoceni(
-                                hloubka = hloubka,
-                                hodnoceni = formatujSkoreKratce(skore, texty),
+                                hloubka = vysledky.hloubka,
+                                hodnoceni = vysledky.hodnoceni,
                             )
-                            Spacer(Modifier.height(10.dp))
-                            DialogNadpis(texty.varianta)
-                            // Tah na radek, ne jeden dlouhy retezec: souradnicove
-                            // tahy se v uzkem sloupci lamou uprostred.
-                            if (varianta.isEmpty()) {
-                                Text("—", fontSize = 13.sp)
-                            }
-                            varianta.forEach { tah ->
-                                Text(tah, fontSize = 13.sp, lineHeight = 18.sp)
+                            // Krok U23: se skrytou hodnotou bez varianty.
+                            vysledky.varianta?.let { radkyVarianty ->
+                                Spacer(Modifier.height(10.dp))
+                                DialogNadpis(texty.varianta)
+                                // Tah na radek, ne jeden dlouhy retezec: souradnicove
+                                // tahy se v uzkem sloupci lamou uprostred.
+                                if (radkyVarianty.isEmpty()) {
+                                    Text("—", fontSize = 13.sp)
+                                }
+                                radkyVarianty.forEach { tah ->
+                                    Text(tah, fontSize = 13.sp, lineHeight = 18.sp)
+                                }
                             }
                             // Krok U14/C; pro null se oddil nevykresli.
-                            predchoziVolba?.let { volba ->
+                            vysledky.predchoziVolba?.let { volba ->
                                 Spacer(Modifier.height(10.dp))
                                 DialogNadpis(texty.predchoziVolba)
                                 Text(volba.san, fontSize = 13.sp, lineHeight = 18.sp)
@@ -210,12 +216,15 @@ internal fun ZaznamDialog(
                     Spacer(Modifier.height(6.dp))
                     Poznamka(texty.poznamkaSlabsiStockfish)
 
-                    // Krok U12/B: jak cist hodnoceni a +M3.
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    Poznamka(texty.poznamkaHodnoceni)
-                    // Krok U14/C.
-                    Spacer(Modifier.height(6.dp))
-                    Poznamka(texty.poznamkaPredchoziVolba)
+                    // Krok U12/B: jak cist hodnoceni a +M3. Krok U14/C:
+                    // predchozi volba. Krok U24/C: se skrytou hodnotou ani
+                    // jedna - popisuji, co okno neukazuje.
+                    if (vysledky.poznamkyHodnoty) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Poznamka(texty.poznamkaHodnoceni)
+                        Spacer(Modifier.height(6.dp))
+                        Poznamka(texty.poznamkaPredchoziVolba)
+                    }
 
                     // Krok P1: zasady ochrany soukromi (Google Play).
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -234,6 +243,43 @@ internal fun ZaznamDialog(
         }
     }
 }
+
+/**
+ * Co okno (i) ukaze vpravo od zaznamu (krok U23). [hodnoceni] null =
+ * radek Hodnoceni se nevykresli (v mrizce zbude jen Hloubka), [varianta]
+ * null = oddil Varianta se nevykresli (prazdny seznam se kresli jako "—"),
+ * [predchoziVolba] null = oddil Predchozi volba se nevykresli.
+ * [poznamkyHodnoty] false = bez poznamek o cteni hodnoceni a o predchozi
+ * volbe (krok U24/C).
+ */
+internal data class VysledkyOknaI(
+    val hloubka: String,
+    val hodnoceni: String?,
+    val varianta: List<String>?,
+    val predchoziVolba: PredchoziVolba?,
+    val poznamkyHodnoty: Boolean = true,
+)
+
+/**
+ * Vysledky hledani pro okno (i). Se skrytou hodnotou (krok U23) jen
+ * hloubka: hodnoceni, hlavni varianta i predchozi volba (s vetou o zmene,
+ * [textZmenyPo]) by hodnotu prozradily. Od U24/C zmizi i poznamky o cteni
+ * hodnoceni a o predchozi volbe. Zaznam partie, Zahajeni, tabulka Elo
+ * a ostatni poznamky se tim nemeni. Ciste kvuli JVM testu.
+ */
+internal fun vysledkyOknaI(
+    hloubka: String,
+    skore: Int?,
+    varianta: List<String>,
+    predchoziVolba: PredchoziVolba?,
+    ukazovatHodnotu: Boolean,
+    texty: Texty = TextyCz,
+): VysledkyOknaI =
+    if (ukazovatHodnotu) {
+        VysledkyOknaI(hloubka, formatujSkoreKratce(skore, texty), varianta, predchoziVolba)
+    } else {
+        VysledkyOknaI(hloubka, hodnoceni = null, varianta = null, predchoziVolba = null, poznamkyHodnoty = false)
+    }
 
 /** Nejvetsi vyska seznamu tahu v okne (i). Do kroku U14/A 320 dp na cely radek. */
 private val VYSKA_ZAZNAMU = 260.dp
@@ -259,7 +305,7 @@ private val STYL_ZAZNAMU = TextStyle(fontSize = 13.sp, fontFamily = FontFamily.M
  * pred U14: popisek a pod nim hodnota. Hodnota se nikdy nezalamuje.
  */
 @Composable
-private fun HloubkaAHodnoceni(hloubka: String, hodnoceni: String) {
+private fun HloubkaAHodnoceni(hloubka: String, hodnoceni: String?) {
     val texty = LocalTexty.current
     val stylPopisku = LocalTextStyle.current.merge(
         TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
@@ -267,7 +313,8 @@ private fun HloubkaAHodnoceni(hloubka: String, hodnoceni: String) {
     val stylHodnoty = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp))
     val mereni = rememberTextMeasurer()
     val hustota = LocalDensity.current
-    val radky = listOf(texty.hloubka to hloubka, texty.hodnoceni to hodnoceni)
+    // Krok U23: bez hodnoceni (skryta hodnota) jen radek Hloubka.
+    val radky = listOfNotNull(texty.hloubka to hloubka, hodnoceni?.let { texty.hodnoceni to it })
     val popisekPx = radky.maxOf { mereni.measure(it.first, stylPopisku).size.width }
     val hodnotaPx = radky.maxOf { mereni.measure(it.second, stylHodnoty).size.width }
     val sirkaPopisku = with(hustota) { popisekPx.toDp() }

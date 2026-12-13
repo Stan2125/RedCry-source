@@ -30,13 +30,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -94,7 +99,43 @@ class GameViewModel(
      * "cs": testy startuji cesky, stejne jako do J2.
      */
     jazykTelefonu: String = Jazyk.CESTINA.kod,
+    /**
+     * Pamet ostatnich voleb (krok U23, [Volby]). V aplikaci
+     * SharedPreferences ([GameViewModelFactory]); vychozi nic neuklada
+     * a startuje s vychozimi volbami.
+     */
+    private val ulozisteVoleb: UlozisteVoleb = BezUlozeniVoleb,
 ) : ViewModel() {
+
+    /** Volby, jak se naposledy ulozily (krok U23). Meni se jen s ulozenim. */
+    private var volby: Volby = ulozisteVoleb.cti()
+
+    // --- Hodiny (krok U24/A), pole pred _state: zapis stavu je cte -------------
+
+    /** Ulozene nastaveni hodin (okno Hodiny). Plati pro dalsi novou partii. */
+    private var nastaveniHodin: NastaveniHodin = volby.hodiny.vRozsahu()
+
+    /**
+     * Nastaveni, se kterym se hraje partie na desce; null = bez hodin.
+     * Drzi se zvlast od [nastaveniHodin]: zmena v rozehrane partii plati
+     * az od nove partie, vypnuti hned ([onNastaveniHodin]).
+     */
+    private var hodinyPartie: NastaveniHodin? = null
+
+    /** Hodiny na konci zaznamu; null = partie bez hodin. */
+    private var sachoveHodiny: Hodiny? = null
+
+    /** Uzivatel hodiny zastavil klepnutim ([onPauzaHodin]). */
+    private var pauzaHodin = false
+
+    /** Aplikace je v popredi ([onPopredi]); jina pauza nez [pauzaHodin]. */
+    private var vPopredi = true
+
+    /** Komu uz se v teto partii hlasilo vyprseni: hlaska jednou na stranu. */
+    private val hlasenoVyprseni = HashSet<Side>()
+
+    /** Ceka na vyprseni bezicich hodin, aby se ohlasilo i bez dotyku. */
+    private var hlidaniVyprseni: Job? = null
 
     /**
      * Vybrany motor. Autoritativni je tahle promenna, do stavu se zrcadli
@@ -142,13 +183,15 @@ class GameViewModel(
      */
     private var kniha: KnihaZahajeni? = null
 
-    private val _state = MutableStateFlow(
+    private val _state = StavObrazovky(
         GameUiState(
             position = Position.fromFen(Position.START_FEN)!!,
             jazyk = Jazyk.priStartu(ulozisteJazyka.cti(), jazykTelefonu),
+            ukazovatHodnotu = volby.ukazovatHodnotu,
+            nastaveniHodin = nastaveniHodin,
         )
     )
-    val state: StateFlow<GameUiState> = _state.asStateFlow()
+    val state: StateFlow<GameUiState> = _state.flow.asStateFlow()
 
     /**
      * Jednorazove hlasky pro Snackbar. Zamerne to NENI soucast GameUiState -
@@ -188,6 +231,7 @@ class GameViewModel(
 
     init {
         zaznam.zacni(engine.currentFen())
+        zacniHodiny()
         val (cerny, cislo) = cislovani(zaznam.history[0])
         val meze = nastaveni[vybranyMotor]
         _state.value = _state.value.copy(
@@ -325,7 +369,7 @@ class GameViewModel(
     private val stavHledani: StavHledani get() = _state.value.stavHledani
 
     /** Cele sekundy od stisku Premyslej, jen za stavu HLEDA, viz [PrubehHledani.sekundy]. */
-    val sekundyHledani: Flow<Int?> = prubehHledani.sekundy(_state)
+    val sekundyHledani: Flow<Int?> = prubehHledani.sekundy(_state.flow)
 
     /**
      * Posle hlasku a vrati true, kdyz se prave nesmi sahnout na pozici enginu.
@@ -367,6 +411,8 @@ class GameViewModel(
 
     fun onSquareClick(square: Square) {
         if (zaneprazdneno()) return
+        // Krok U24/A: za pauzy hodin se netahne (ani vyber figury).
+        if (hodinyStoji()) return
         if (nacitaSe()) return
         if (skoncila()) return
         val s = _state.value
@@ -441,9 +487,12 @@ class GameViewModel(
         // Vlastni straz, i kdyz ji onSquareClick uz ma: play() mysli na pozici
         // enginu a nesmi stat na tom, ze ho nekdo zavola jen ve spravnou chvili.
         if (zaneprazdneno()) return
+        if (hodinyStoji()) return
         if (nacitaSe()) return
         // PRED applyMove: mapa zapisu plati pro pozici pred tahem.
         val san = engine.san(move)
+        // Krok U24/A: kdo tahne, kvuli hodinam.
+        val kdoTahl = _state.value.position.sideToMove
         // Taky pred applyMove - pushHistory uz zaznam.index posune. Tah, ktery
         // je v zaznamu dalsi, nic neurizne (krok U7/B), tak se ani nevaruje.
         val zeStarsiPozice = zaznam.index != zaznam.history.size - 1 && !zaznam.jeDalsiVZaznamu(move)
@@ -454,7 +503,7 @@ class GameViewModel(
         }
         // Az tady, ne pri klepnuti na figuru: odmitnuty tah nic neuseknul.
         if (zeStarsiPozice) notify(texty.starsiPozice)
-        zaznam.pushHistory(fen, san ?: move.toUci(), move)
+        zaznam.pushHistory(fen, san ?: move.toUci(), move, hodinyPoTahu(move, kdoTahl))
         // Krok U12/D: hodnoceni patrilo pozici pred tahem, pro novou by
         // lhalo. Po tahu motoru (onSearchFinished) zustava - tam patri
         // k hledani, ktere tah vybralo.
@@ -496,7 +545,8 @@ class GameViewModel(
         val s = _state.value
         val rezim = s.pocitacHraje
         if (rezim != null && rezim != s.position.sideToMove &&
-            s.stavHledani == StavHledani.KLID && s.konecPartie == null && cekaniNaPozici == null
+            s.stavHledani == StavHledani.KLID && s.konecPartie == null && cekaniNaPozici == null &&
+            !(pauzaHodin && sachoveHodiny != null)
         ) {
             _state.value = s.copy(pocitacHraje = null)
             notify(texty.pocitacUzNehrajeSam)
@@ -527,6 +577,8 @@ class GameViewModel(
             }
             StavHledani.KLID -> Unit
         }
+        // Krok U24/A: za pauzy hodin se nepremysli (ani tah z knihovny).
+        if (hodinyStoji()) return
         // Krok U7/A: po prepnuti motoru by se hledalo v pozici, kterou motor
         // ma po zalozeni, ne v te z historie. Jen dokud se na ni ceka -
         // motor, ktery uz na spravne pozici stoji, se nebrzdi (go na
@@ -563,8 +615,9 @@ class GameViewModel(
         val meze = nastaveni[vybranyMotor]
         // Sekundy na milisekundy az tady: uzivatel i stav mysli v sekundach,
         // UCI v milisekundach. Nula projde jako nula - adapter pri ni token
-        // `movetime` neposle vubec.
-        engine.go(meze.maxHloubka, meze.maxSekund * 1000)
+        // `movetime` neposle vubec. Krok U24/A: s hodinami cas podle
+        // zbytku na hodinach ([casNaTahMs]), hloubka beze zmeny.
+        engine.go(meze.maxHloubka, casNaTah(meze.maxSekund))
     }
 
     /**
@@ -645,6 +698,20 @@ class GameViewModel(
         val zapnuto = !_state.value.knihovna
         _state.value = _state.value.copy(knihovna = zapnuto)
         notify(if (zapnuto) texty.knihovnaZapnuta else texty.knihovnaVypnuta)
+    }
+
+    /**
+     * Polozka menu Hra "Ukazovat hodnotu" (krok U23): prepne a ulozi.
+     * Kdykoli, i za hledani a analyzy - meni se jen to, co obrazovka
+     * ukazuje. Hledani i sledovani predchozi volby bezi dal, takze po
+     * zapnuti je hned videt aktualni stav. Bez hlasky: zmena je videt
+     * na obrazovce a fajfka v menu.
+     */
+    fun onUkazovatHodnotu() {
+        val zapnuto = !_state.value.ukazovatHodnotu
+        _state.value = _state.value.copy(ukazovatHodnotu = zapnuto)
+        volby = volby.copy(ukazovatHodnotu = zapnuto)
+        ulozisteVoleb.uloz(volby)
     }
 
     /**
@@ -741,8 +808,9 @@ class GameViewModel(
     private fun zahrajTahMotoru(move: Move, zKnihy: Boolean): Boolean {
         // PRED applyMove, ze stejneho duvodu jako v play().
         val san = engine.san(move)
+        val kdoTahl = _state.value.position.sideToMove
         val fen = engine.applyMove(move) ?: return false
-        zaznam.pushHistory(fen, san ?: move.toUci(), move)
+        zaznam.pushHistory(fen, san ?: move.toUci(), move, hodinyPoTahu(move, kdoTahl))
         val s = _state.value
         val zaklad = if (zKnihy) {
             s.bezHledani().copy(zKnihy = true, selected = null, targets = emptyList())
@@ -822,6 +890,8 @@ class GameViewModel(
         // cely nanovo, takze lzeObnovit spadne na false sam.
         zaznam.zahodReferenci()
         zaznam.zacni(engine.currentFen())
+        // Krok U24/A: plny cas podle ulozeneho nastaveni, stoji do prvniho tahu.
+        zacniHodiny()
         val (cerny, cislo) = cislovani(zaznam.history[0])
         // Cely stav nanovo, takze sanZaznam i varianta spadnou na vychozi
         // prazdne hodnoty samy.
@@ -847,6 +917,9 @@ class GameViewModel(
             knihovna = _state.value.knihovna,
             // Krok J2: jazyk taky.
             jazyk = _state.value.jazyk,
+            // Krok U23: volba zobrazeni taky.
+            ukazovatHodnotu = _state.value.ukazovatHodnotu,
+            nastaveniHodin = nastaveniHodin,
             zahajeni = zahajeni(),
         )
     }
@@ -1251,6 +1324,9 @@ class GameViewModel(
             zaznam.pushHistory(fen, san ?: token, tah!!)
         }
 
+        // Krok U24/A: nactena partie jako nova - plny cas vsude, stoji do
+        // prvniho tahu. PRED referenci, aby ⟳ vratil i snimky hodin.
+        zacniHodiny()
         // Reference je to, co se opravdu nacetlo - i partie useknuta na
         // nezahratelnem tahu.
         zaznam.ulozReferenci(partie.tagy)
@@ -1298,8 +1374,11 @@ class GameViewModel(
      */
     fun exportPgn(): String {
         val stav = _state.value
+        val tagy = znackyPartie(zaznam, kniha)
+        // Krok U24/A: partie s hodinami nese TimeControl ("600+5"), bez [%clk].
+        hodinyPartie?.let { tagy["TimeControl"] = timeControl(it) }
         return zapisPgn(
-            PgnPartie(znackyPartie(zaznam, kniha), sanZaznam(), vysledekPartie(zaznam)),
+            PgnPartie(tagy, sanZaznam(), vysledekPartie(zaznam)),
             stav.prvniJeCerny,
             stav.cisloPrvnihoTahu,
         )
@@ -1334,6 +1413,8 @@ class GameViewModel(
         // Stav po poslednim tahu (v zacni) rovnou z motoru, ne natvrdo
         // STAV_NORMALNI: importovany FEN sam o sobe muze byt mat nebo pat.
         zaznam.zacni(normalized)
+        // Krok U24/A: jako nova partie.
+        zacniHodiny()
         zaznam.ulozReferenci(emptyMap())
         // Z FEN muze partie zacinat cernym a jinym cislem tahu nez 1.
         val (cerny, cislo) = cislovani(zaznam.history[0])
@@ -1378,6 +1459,8 @@ class GameViewModel(
             return
         }
         zaznam.obnovZReference(index)
+        // Krok U24/A: konec zaznamu je zase konec reference.
+        obnovHodinyZKonce()
         // Krok U12/D: jako v stepTo, hodnoceni plati pro jinou pozici.
         _state.value = _state.value.bezHledani().copy(
             position = Position.fromFen(zaznam.history[index])!!,
@@ -1399,6 +1482,240 @@ class GameViewModel(
 
     private fun notify(text: String) {
         _messages.trySend(text)
+    }
+
+    // --- Hodiny (krok U24/A, docs/POZNAMKY-UI.md) ------------------------------
+    //
+    // Pocitani je v [Hodiny], tady jen kdy bezi a co se stane s tahem.
+    // Hodiny bezi, kdyz: partie se hraje s hodinami, uz padl prvni tah,
+    // partie neskoncila, na desce je posledni pozice zaznamu, neni pauza,
+    // aplikace je v popredi a nebezi analyza. To se vyhodnoti pri KAZDEM
+    // zapisu stavu ([StavObrazovky], [sHodinami]) - zadna cesta, ktera meni
+    // pozici, stav hledani nebo konec partie, se tak nemuze zapomenout.
+
+    /**
+     * [_state] s hakem na hodiny: kazdy zapis projde [sHodinami]. Zvenku
+     * vypada jako MutableStateFlow (`_state.value = …`), flow pro obrazovku
+     * je [flow].
+     */
+    private inner class StavObrazovky(pocatecni: GameUiState) {
+        val flow = MutableStateFlow(pocatecni)
+        var value: GameUiState
+            get() = flow.value
+            set(novy) {
+                flow.value = sHodinami(novy)
+            }
+    }
+
+    /**
+     * Hodiny pro novou partii, nactenou partii nebo FEN: podle ulozeneho
+     * nastaveni, plny cas vsude v zaznamu, stoji do prvniho tahu. Pauza
+     * a hlaseni vyprseni zacinaji znovu.
+     */
+    private fun zacniHodiny() {
+        hodinyPartie = nastaveniHodin.takeIf { it.zapnuto }
+        pauzaHodin = false
+        hlasenoVyprseni.clear()
+        val n = hodinyPartie
+        if (n == null) {
+            sachoveHodiny = null
+            zaznam.nastavSnimky(null)
+            return
+        }
+        val naTahu = Position.fromFen(zaznam.history.last())?.sideToMove ?: Side.WHITE
+        val h = Hodiny(n, hodiny, naTahu)
+        sachoveHodiny = h
+        zaznam.nastavSnimky(h.vychozi())
+    }
+
+    private fun naPosledniPozici() = zaznam.index == zaznam.history.size - 1
+
+    /**
+     * Stav hodin v pozici [index]: na konci zaznamu zive hodiny, jinak
+     * snimek pozice (pri listovani hodiny stoji). Null = bez hodin.
+     */
+    private fun snimekNa(index: Int): SnimekHodin? {
+        val h = sachoveHodiny ?: return null
+        if (index == zaznam.history.size - 1) return h.snimek()
+        return zaznam.snimky.getOrNull(index) ?: h.vychozi()
+    }
+
+    /**
+     * Hodiny po tahu [kdoTahl], volat po applyMove a PRED pushHistory;
+     * vraci snimek pro novou pozici. Tah ze starsi pozice useknul zaznam:
+     * hodiny pokracuji ze snimku te pozice (cas listovani se nepocita).
+     * Tah, ktery je v zaznamu dalsi, nic nemeni (pushHistory jen posune
+     * index, krok U7/B) - hodiny taky ne.
+     */
+    private fun hodinyPoTahu(tah: Move, kdoTahl: Side): SnimekHodin? {
+        val h = sachoveHodiny ?: return null
+        if (zaznam.jeDalsiVZaznamu(tah)) return null
+        if (!naPosledniPozici()) h.obnov(zaznam.snimky.getOrNull(zaznam.index) ?: h.vychozi(), kdoTahl)
+        h.poTahu(kdoTahl)
+        return h.snimek()
+    }
+
+    /** Zive hodiny ze snimku posledni pozice (⟳ vratil zaznam reference). */
+    private fun obnovHodinyZKonce() {
+        val h = sachoveHodiny ?: return
+        val posledni = zaznam.history.size - 1
+        val naTahu = Position.fromFen(zaznam.history[posledni])?.sideToMove ?: return
+        h.obnov(zaznam.snimky.getOrNull(posledni) ?: h.vychozi(), naTahu)
+    }
+
+    /**
+     * Hak kazdeho zapisu stavu: pusti nebo zastavi hodiny podle noveho
+     * stavu, odecte ubehly cas, ohlasi vyprseni (jednou za partii na
+     * stranu) a doplni [GameUiState.hodiny].
+     */
+    private fun sHodinami(s: GameUiState): GameUiState {
+        val h = sachoveHodiny
+        if (h == null) {
+            hlidaniVyprseni?.cancel()
+            hlidaniVyprseni = null
+            return if (s.hodiny == null) s else s.copy(hodiny = null)
+        }
+        val posledni = naPosledniPozici()
+        h.nastavBeh(
+            h.spusteno && posledni && s.konecPartie == null && !pauzaHodin && vPopredi &&
+                s.stavHledani != StavHledani.ANALYZA,
+        )
+        h.odecti()
+        for (strana in Side.entries) {
+            if (h.vyprsel(strana) && hlasenoVyprseni.add(strana)) notify(texty.vyprselCas(strana))
+        }
+        hlidejVyprseni(h)
+        val ukaz = snimekNa(zaznam.index) ?: h.snimek()
+        return s.copy(
+            hodiny = HodinyUi(
+                bilyMs = ukaz.bilyMs,
+                cernyMs = ukaz.cernyMs,
+                bezi = h.naTahu.takeIf { h.bezi && !h.vyprsel(it) },
+                aktivni = if (posledni) Position.fromFen(zaznam.history[zaznam.index])?.sideToMove else null,
+                pauza = pauzaHodin,
+            ),
+        )
+    }
+
+    /**
+     * Vyprseni se ohlasi, i kdyz se nikdo niceho nedotkne: jedno cekani
+     * na presny zbytek bezicich hodin, po nem zapis stavu (a tim
+     * [sHodinami]). Kazdy zapis cekani zalozi znovu.
+     */
+    private fun hlidejVyprseni(h: Hodiny) {
+        hlidaniVyprseni?.cancel()
+        hlidaniVyprseni = null
+        if (!h.bezi) return
+        val zbyva = h.zbyva(h.naTahu)
+        if (zbyva <= 0L) return
+        hlidaniVyprseni = viewModelScope.launch {
+            delay(zbyva)
+            _state.value = _state.value
+        }
+    }
+
+    /**
+     * Zbyvajici cas obou hodin pro obrazovku (krok U24/A), zaokrouhleny
+     * na to, co hodiny ukazuji ([kvantujMs]). Dokud hodiny bezi, tika po
+     * [TIK_HODIN_MS], jinak vyda jen stav ze [GameUiState.hodiny]. Studeny
+     * Flow jako [sekundyHledani]: tika jen dokud ho obrazovka sbira.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val casyHodin: Flow<Pair<Long, Long>?> = _state.flow
+        .map { it.hodiny }
+        .distinctUntilChanged()
+        .transformLatest { ui ->
+            if (ui == null) {
+                emit(null)
+                return@transformLatest
+            }
+            emit(kvantujMs(ui.bilyMs) to kvantujMs(ui.cernyMs))
+            val h = sachoveHodiny ?: return@transformLatest
+            while (ui.bezi != null) {
+                delay(TIK_HODIN_MS)
+                emit(kvantujMs(h.zbyva(Side.WHITE)) to kvantujMs(h.zbyva(Side.BLACK)))
+            }
+        }
+        .distinctUntilChanged()
+
+    /** Zbyvajici cas strany na hodinach zobrazene pozice; null = bez hodin. Pro testy. */
+    internal fun casHodin(strana: Side): Long? = snimekNa(zaznam.index)?.zbyva(strana)
+
+    /**
+     * Strop hledani v ms pro Premyslet (krok U24/A). Bez hodin Max sekund,
+     * s hodinami [casNaTahMs] ze zbytku strany na tahu v zobrazene pozici
+     * (pri listovani ze snimku - z te pozice se bude hrat).
+     */
+    private fun casNaTah(maxSekund: Int): Int {
+        val n = hodinyPartie ?: return maxSekund * 1000
+        val naTahu = Position.fromFen(zaznam.history[zaznam.index])?.sideToMove ?: return maxSekund * 1000
+        val zbyva = snimekNa(zaznam.index)?.zbyva(naTahu) ?: return maxSekund * 1000
+        return casNaTahMs(zbyva, n.pridavekMs, maxSekund)
+    }
+
+    /** Hlaska a true, kdyz uzivatel hodiny zastavil: tah ani Premyslet nejdou. */
+    private fun hodinyStoji(): Boolean {
+        if (!pauzaHodin || sachoveHodiny == null) return false
+        notify(texty.hodinyStoji)
+        return true
+    }
+
+    /**
+     * Klepnuti na hodiny: pauza a pokracovani. Jen v klidu - za hledani
+     * hodiny pocitace bezi a pauza by mu nechala cas zadarmo. Po zruseni
+     * pauzy zacne pocitac, kdyz ma tahnout (na posledni pozici).
+     * Listovani a menu za pauzy funguji.
+     */
+    fun onPauzaHodin() {
+        if (sachoveHodiny == null) return
+        when (stavHledani) {
+            StavHledani.KLID -> Unit
+            StavHledani.ANALYZA -> {
+                notify(texty.analyzaBezi)
+                return
+            }
+            else -> {
+                notify(texty.pauzaHodinJenVKlidu)
+                return
+            }
+        }
+        pauzaHodin = !pauzaHodin
+        _state.value = _state.value
+        if (!pauzaHodin && naPosledniPozici()) pocitacTahneSam()
+    }
+
+    /**
+     * Aplikace na pozadi (ON_STOP) a zpet (ON_START): hodiny stoji. Jina
+     * pauza nez [onPauzaHodin] - navrat do popredi uzivatelovu pauzu
+     * nezrusi a naopak.
+     */
+    fun onPopredi(popredi: Boolean) {
+        if (vPopredi == popredi) return
+        vPopredi = popredi
+        _state.value = _state.value
+    }
+
+    /**
+     * Nastaveni z okna Hodiny (Pouzit). Ulozi se vzdy. Vypnuti plati hned.
+     * Zapnuti a zmena casu plati hned v partii bez tahu, jinak az od nove
+     * partie (s hlaskou) - rozehrana partie se dohraje s tim, s cim zacala.
+     */
+    fun onNastaveniHodin(nove: NastaveniHodin) {
+        val n = nove.vRozsahu()
+        nastaveniHodin = n
+        volby = volby.copy(hodiny = n)
+        ulozisteVoleb.uloz(volby)
+        when {
+            !n.zapnuto -> {
+                hodinyPartie = null
+                sachoveHodiny = null
+                pauzaHodin = false
+                zaznam.nastavSnimky(null)
+            }
+            zaznam.tahy.isEmpty() -> zacniHodiny()
+            n != hodinyPartie -> notify(texty.hodinyOdNovePartie)
+        }
+        _state.value = _state.value.copy(nastaveniHodin = n)
     }
 
     // --- Analyza partie (krok A1/B) ------------------------------------------

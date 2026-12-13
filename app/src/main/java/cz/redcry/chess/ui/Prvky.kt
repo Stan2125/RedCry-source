@@ -170,6 +170,8 @@ internal fun HraMenu(
     analyzaPovolena: Boolean,
     /** Fajfka u polozky Knihovna zahajeni (krok K1/B). */
     knihovnaZapnuta: Boolean,
+    /** Fajfka u polozky Ukazovat hodnotu (krok U23). */
+    hodnotaZapnuta: Boolean,
     onOtevrit: () -> Boolean,
     onPolozka: (PolozkaHry) -> Unit,
     modifier: Modifier = Modifier,
@@ -196,13 +198,16 @@ internal fun HraMenu(
         ) {
             val itemStyle = MaterialTheme.typography.bodyMedium
             PolozkaHry.entries.forEach { polozka ->
+                // Krok K1/B: menu se po klepnuti zavre jako u ostatnich
+                // polozek, novy stav potvrdi hlaska. Krok U23: fajfku ma
+                // i Ukazovat hodnotu (tam stav ukazuje obrazovka sama).
+                val zaskrtnuto = (polozka == PolozkaHry.KNIHOVNA && knihovnaZapnuta) ||
+                    (polozka == PolozkaHry.UKAZOVAT_HODNOTU && hodnotaZapnuta)
                 DropdownMenuItem(
                     text = { Text(texty.polozkaHry(polozka), style = itemStyle) },
                     // Analyza partie bez tahu nema co analyzovat (A1/B).
                     enabled = polozka != PolozkaHry.ANALYZA || analyzaPovolena,
-                    // Krok K1/B: menu se po klepnuti zavre jako u ostatnich
-                    // polozek, novy stav potvrdi hlaska.
-                    trailingIcon = if (polozka == PolozkaHry.KNIHOVNA && knihovnaZapnuta) {
+                    trailingIcon = if (zaskrtnuto) {
                         { Icon(Icons.Default.Check, contentDescription = texty.zapnuto) }
                     } else {
                         null

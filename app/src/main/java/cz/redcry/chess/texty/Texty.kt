@@ -2,6 +2,7 @@ package cz.redcry.chess.texty
 
 import cz.redcry.chess.engine.ChybaMotoru
 import cz.redcry.chess.model.Side
+import cz.redcry.chess.ui.BehHodin
 import cz.redcry.chess.ui.PolozkaHry
 import cz.redcry.chess.ui.Predvolba
 
@@ -184,6 +185,21 @@ interface Texty {
     val knihovnaVypnuta: String
     // Krok U21/B: Premyslet za cloveka vypnulo rezim "pocitac hraje sam".
     val pocitacUzNehrajeSam: String
+    // Krok U24/A: hodiny.
+    fun vyprselCas(strana: Side): String
+    val hodinyOdNovePartie: String
+    val hodinyStoji: String
+    val pauzaHodinJenVKlidu: String
+    // Krok U24/B: okno Hodiny a hodiny ve stavovem radku.
+    val hodiny: String
+    val hratSHodinami: String
+    val casNaPartii: String
+    val pridavekZaTah: String
+    val poznamkaPridavku: String
+    val pouzit: String
+    fun minut(minut: Int): String
+    /** TalkBack pilulky hodin: "Hodiny bílého, 4 minuty 32 sekund, běží". */
+    fun popisHodin(strana: Side, minut: Int, sekund: Int, beh: BehHodin): String
     val knihovnaChyba: String
     fun nizsiHloubkaNejde(min: Int): String
     fun umiNejvysHloubku(motor: String, max: Int): String

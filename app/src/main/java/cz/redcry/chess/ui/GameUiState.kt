@@ -171,6 +171,24 @@ data class GameUiState(
      */
     val knihovna: Boolean = true,
     /**
+     * Krok U23: ukazovat hodnoceni pozice, polozka v menu Hra. Vypnuta
+     * skryje Hodnotu ve stavovem radku a v okne (i) hodnoceni, variantu
+     * a predchozi volbu ([vysledkyOknaI]). Hledani ani sledovani
+     * predchozi volby se tim nemeni. Pamatuje se ([Volby]).
+     */
+    val ukazovatHodnotu: Boolean = true,
+    /**
+     * Krok U24/A: hodiny partie na desce; null = partie se hraje bez
+     * hodin. Doplnuje je ViewModel pri kazdem zapisu stavu, viz
+     * [GameViewModel.sHodinami].
+     */
+    val hodiny: HodinyUi? = null,
+    /**
+     * Krok U24/A: ulozene nastaveni hodin pro okno Hodiny. Partie na desce
+     * se muze hrat s jinym (nove plati od nove partie).
+     */
+    val nastaveniHodin: NastaveniHodin = NastaveniHodin(),
+    /**
      * Posledni tah zahral motor z knihovny, ne z hledani (krok K1/B):
      * dlazdice Hloubka i okno (i) ukazuji "kniha". Maze se spolu
      * s vysledky hledani ([GameViewModel.bezHledani]).

@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,6 +56,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.redcry.chess.analyza.Cislovani
@@ -73,7 +77,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * se objevi za hledani a musi byt na prvni pohled jine - stisk totiz zahraje
  * tah. Do kroku 18 stalo vedle cerveneho Zastav.
  */
-private val FIALOVA = Color(0xFF7B1FA2)
+internal val FIALOVA = Color(0xFF7B1FA2)
 
 /**
  * Krok U20/A: podbarveni zapnuteho vypinace "Počítač černými/bílými"
@@ -129,6 +133,27 @@ fun GameScreen(viewModel: GameViewModel = viewModel(factory = GameViewModelFacto
     }
 }
 
+/**
+ * Krok U24/A: aplikace na pozadi (ON_STOP) hodiny zastavi, navrat
+ * (ON_START) je pusti. Je to jina pauza nez klepnuti na hodiny, viz
+ * [GameViewModel.onPopredi].
+ */
+@Composable
+private fun HodinyEfekty(viewModel: GameViewModel) {
+    val vlastnik = LocalLifecycleOwner.current
+    DisposableEffect(vlastnik, viewModel) {
+        val pozorovatel = LifecycleEventObserver { _, udalost ->
+            when (udalost) {
+                Lifecycle.Event.ON_STOP -> viewModel.onPopredi(false)
+                Lifecycle.Event.ON_START -> viewModel.onPopredi(true)
+                else -> Unit
+            }
+        }
+        vlastnik.lifecycle.addObserver(pozorovatel)
+        onDispose { vlastnik.lifecycle.removeObserver(pozorovatel) }
+    }
+}
+
 @Composable
 private fun ObrazovkaHry(viewModel: GameViewModel) {
     val texty = LocalTexty.current
@@ -142,6 +167,9 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
     var zadavanaMez by remember { mutableStateOf<ZadavanaMez?>(null) }
     // Krok U19/A: okno Soupeř. Otevreni a zavreni samo nic nemeni.
     var souperOtevren by remember { mutableStateOf(false) }
+    // Krok U24/B: okno Hodiny a zive casy hodin (tik jen kdyz bezi).
+    var hodinyOtevreny by remember { mutableStateOf(false) }
+    val casyHodin by viewModel.casyHodin.collectAsStateWithLifecycle(null)
     // Krok U19/B: zadani Elo Stockfishe z okna Soupeř, hodnota je
     // predvyplneni; null = zadani zavrene.
     var zadaniEloSouper by remember { mutableStateOf<Int?>(null) }
@@ -176,6 +204,7 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
         viewModel.analyza.onSpustit(s.motor, s.sekundy, s.odTahu, s.doTahu)
     }
     AnalyzaEfekty(viewModel, bezi = state.analyza?.bezi == true)
+    HodinyEfekty(viewModel)
 
     LaunchedEffect(viewModel) {
         // collectLatest, ne collect (U11): s collect se dalsi hlaska vzala
@@ -311,6 +340,38 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                         .height(n.px(Navrh.TAH)),
                 ) {
                     val vlevo = Modifier.align(Alignment.CenterStart)
+                    val hodiny = state.hodiny
+                    // Krok U24/B: s hodinami bily vlevo a cerny vpravo (nezavisle
+                    // na otoceni desky), uprostred Hodnota, se skrytou hodnotou
+                    // Tah. Na tahu ukazuje plna pilulka, "Na tahu" odpada. Na
+                    // konci partie radek jako bez hodin.
+                    if (hodiny != null && state.konecPartie == null) {
+                        val pilulka = Modifier.height(n.px(Navrh.TAH - 16))
+                        val pismo = PISMO_HODIN
+                        PilulkaHodin(
+                            Side.WHITE, casyHodin?.first ?: hodiny.bilyMs, hodiny, pismo,
+                            onClick = viewModel::onPauzaHodin,
+                            modifier = pilulka.align(Alignment.CenterStart),
+                        )
+                        if (state.ukazovatHodnotu) {
+                            LabelledValue(
+                                texty.hodnota,
+                                formatujSkoreKratce(state.skoreCp, texty),
+                                Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            LabelledValue(
+                                texty.tah,
+                                state.position.fullmoveNumber.toString(),
+                                Modifier.align(Alignment.Center),
+                            )
+                        }
+                        PilulkaHodin(
+                            Side.BLACK, casyHodin?.second ?: hodiny.cernyMs, hodiny, pismo,
+                            onClick = viewModel::onPauzaHodin,
+                            modifier = pilulka.align(Alignment.CenterEnd),
+                        )
+                    } else {
                     // Konec partie trvale v radku, ne Snackbarem: ten zmizi a na
                     // desce by pak nic nerikalo, proc se neda tahnout.
                     when (state.konecPartie) {
@@ -329,7 +390,8 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                     }
                     // Totez skore jako Hodnoceni v okne (i), jen kratce. Na konci
                     // partie ne: text konce je dlouhy a hodnota uz nic nerika.
-                    if (state.konecPartie == null) {
+                    // Krok U23: ani se skrytou hodnotou.
+                    if (state.konecPartie == null && state.ukazovatHodnotu) {
                         LabelledValue(
                             texty.hodnota,
                             formatujSkoreKratce(state.skoreCp, texty),
@@ -341,6 +403,7 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                         state.position.fullmoveNumber.toString(),
                         Modifier.align(Alignment.CenterEnd),
                     )
+                    }
                 }
 
                 Spacer(Modifier.height(n.px(Navrh.MEZERA_PREMYSLEJ)))
@@ -525,6 +588,7 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                     HraMenu(
                         analyzaPovolena = state.sanZaznam.isNotEmpty(),
                         knihovnaZapnuta = state.knihovna,
+                        hodnotaZapnuta = state.ukazovatHodnotu,
                         onOtevrit = viewModel.analyza::onMenuHra,
                         onPolozka = { polozka ->
                             provedPolozkuHry(
@@ -532,6 +596,7 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                                 viewModel,
                                 nacist = { nacist.launch(arrayOf("*/*")) },
                                 ulozit = { ulozit.launch(navrhJmenaSouboru()) },
+                                hodiny = { hodinyOtevreny = true },
                             )
                         },
                         modifier = Modifier.weight(Navrh.VAHA_HRA).fillMaxHeight(),
@@ -596,6 +661,17 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
         // Krok U19/B: volba se provede a okno se zavre, i kdyz ji ViewModel
         // odmitne (hlaska pak sviti na hlavni obrazovce). Zrušit nic nevraci -
         // dokud je okno otevrene, nic se nemeni.
+        if (hodinyOtevreny) {
+            HodinyOkno(
+                nastaveni = state.nastaveniHodin,
+                onPouzit = {
+                    viewModel.onNastaveniHodin(it)
+                    hodinyOtevreny = false
+                },
+                onZrusit = { hodinyOtevreny = false },
+            )
+        }
+
         if (souperOtevren) {
             val zavriOkno = { souperOtevren = false }
             SouperOkno(
@@ -665,6 +741,7 @@ private fun ObrazovkaHry(viewModel: GameViewModel) {
                 varianta = state.varianta,
                 predchoziVolba = state.predchoziVolba,
                 skore = state.skoreCp,
+                ukazovatHodnotu = state.ukazovatHodnotu,
                 onSkok = { index ->
                     viewModel.skocNaTah(index)
                     // Smyslem klepnuti je podivat se na desku, kterou dialog

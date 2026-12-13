@@ -32,8 +32,8 @@ android {
         applicationId = "cz.redcry.chess"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.4"
+        versionCode = 8
+        versionName = "1.5"
 
         // ABI (arm64-v8a pro telefon, x86_64 pro emulator) urcuje jen
         // splits.abi nize. ndk.abiFilters tu byt nesmi: AGP ho vedle splits

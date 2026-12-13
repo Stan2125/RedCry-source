@@ -1,6 +1,7 @@
 package cz.redcry.chess.texty
 
 import cz.redcry.chess.model.Side
+import cz.redcry.chess.ui.BehHodin
 import cz.redcry.chess.ui.PolozkaHry
 import cz.redcry.chess.ui.Predvolba
 
@@ -92,6 +93,8 @@ object TextyCz : Texty {
         PolozkaHry.NOVA_PARTIE -> "Nová partie…"
         PolozkaHry.OTOCIT -> "Otočit desku"
         PolozkaHry.KNIHOVNA -> "Knihovna zahájení"
+        PolozkaHry.UKAZOVAT_HODNOTU -> "Ukazovat hodnotu"
+        PolozkaHry.HODINY -> "Hodiny…"
         PolozkaHry.ANALYZA -> "Analýza partie…"
         PolozkaHry.NACIST -> "Načíst partii"
         PolozkaHry.ULOZIT -> "Uložit partii"
@@ -352,6 +355,42 @@ object TextyCz : Texty {
     override val knihovnaVypnuta = "Knihovna zahájení vypnuta."
     /** Krok U21/B: Přemýšlet na tahu člověka vypnulo režim počítač hraje sám. */
     override val pocitacUzNehrajeSam = "Počítač už nehraje sám."
+    /**
+     * Krok U24/A: hodinam strany dosel cas. Jednou za partii pro kazdou
+     * stranu; neni to prohra, hraje se dal.
+     */
+    override fun vyprselCas(strana: Side) = (if (strana == Side.WHITE) "Bílému" else "Černému") + " vypršel čas."
+    /** Zmena hodin v rozehrane partii (okno Hodiny, Použít). */
+    override val hodinyOdNovePartie = "Hodiny platí od nové partie."
+    /** Tah na desce nebo Přemýšlet za pauzy hodin. */
+    override val hodinyStoji = "Hodiny stojí. Klepnutím na hodiny pokračovat."
+    /** Klepnuti na hodiny, kdyz motor premysli. */
+    override val pauzaHodinJenVKlidu = "Hodiny jde zastavit, jen když motor nepřemýšlí."
+    override val hodiny = "Hodiny"
+    override val hratSHodinami = "Hrát s hodinami"
+    override val casNaPartii = "Čas na partii"
+    override val pridavekZaTah = "Přídavek za tah"
+    override val poznamkaPridavku = "Přídavek se připočte po každém tahu (Fischerovy hodiny)."
+    override val pouzit = "Použít"
+    override fun minut(minut: Int) = "" + minut + " min"
+
+    /** Sklonovani: 1 minuta, 2–4 minuty, 0 a 5+ minut; sekundy stejne. */
+    override fun popisHodin(strana: Side, minut: Int, sekund: Int, beh: BehHodin): String {
+        fun tvar(n: Int, jedna: String, dveAzCtyri: String, pet: String) =
+            "" + n + " " + when (n) {
+                1 -> jedna
+                in 2..4 -> dveAzCtyri
+                else -> pet
+            }
+        val kdo = if (strana == Side.WHITE) "bílého" else "černého"
+        val stav = when (beh) {
+            BehHodin.BEZI -> "běží"
+            BehHodin.STOJI -> "stojí"
+            BehHodin.VYPRSEL -> "vypršel čas"
+        }
+        return "Hodiny " + kdo + ", " + tvar(minut, "minuta", "minuty", "minut") + " " +
+            tvar(sekund, "sekunda", "sekundy", "sekund") + ", " + stav
+    }
     /** Knihovna z assets nesla nacist (krok K1/B); hraje se bez ni. */
     override val knihovnaChyba = "Knihovnu zahájení se nepodařilo načíst."
     /** Krokovac hloubky na spodnim kraji. */

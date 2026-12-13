@@ -20,6 +20,15 @@ enum class PolozkaHry {
      */
     KNIHOVNA,
 
+    /**
+     * Krok U23: zaskrtavaci jako [KNIHOVNA], stav ukazuje fajfka
+     * ([GameUiState.ukazovatHodnotu]).
+     */
+    UKAZOVAT_HODNOTU,
+
+    /** Krok U24/B: otevre okno Hodiny. */
+    HODINY,
+
     /** Krok A1: neaktivni, kdyz partie nema zadny tah. */
     ANALYZA,
     NACIST,
@@ -39,11 +48,15 @@ fun provedPolozkuHry(
     viewModel: GameViewModel,
     nacist: () -> Unit,
     ulozit: () -> Unit,
+    /** Krok U24/B: otevrit okno Hodiny (stav okna drzi GameScreen). */
+    hodiny: () -> Unit = {},
 ) {
     when (polozka) {
         PolozkaHry.NOVA_PARTIE -> viewModel.onNovaPartieDotaz()
         PolozkaHry.OTOCIT -> viewModel.onFlip()
         PolozkaHry.KNIHOVNA -> viewModel.onKnihovna()
+        PolozkaHry.UKAZOVAT_HODNOTU -> viewModel.onUkazovatHodnotu()
+        PolozkaHry.HODINY -> hodiny()
         PolozkaHry.ANALYZA -> viewModel.analyza.onDotaz()
         PolozkaHry.NACIST -> nacist()
         PolozkaHry.ULOZIT -> ulozit()
